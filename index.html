@@ -12,6 +12,7 @@
       --text: #0f172a;
       --muted: #64748b;
       --border: #e2e8f0;
+      --border-soft: #eef2f6;
       --table-head: #f8fafc;
       --table-hover: #f1f5f9;
       --kpi-bg: #ffffff;
@@ -30,6 +31,7 @@
       --info-text: #075985;
       --hidden-bg: #f1f5f9;
       --group-parent-bg: #f8fafc;
+      --group-divider: #cbd5e1;
       --dirty-bg: rgba(37, 99, 235, 0.06);
       --cell-dirty-bg: rgba(37, 99, 235, 0.14);
       --cell-dirty-border: #2563eb;
@@ -46,6 +48,7 @@
       --text: #f8fafc;
       --muted: #94a3b8;
       --border: #1e293b;
+      --border-soft: rgba(30, 41, 59, 0.55);
       --table-head: #151f32;
       --table-hover: #1b2840;
       --kpi-bg: #111827;
@@ -64,6 +67,7 @@
       --info-text: #7dd3fc;
       --hidden-bg: #1e293b;
       --group-parent-bg: #141e30;
+      --group-divider: #26354d;
       --dirty-bg: rgba(59, 130, 246, 0.10);
       --cell-dirty-bg: rgba(59, 130, 246, 0.24);
       --cell-dirty-border: #60a5fa;
@@ -79,6 +83,7 @@
         --text: #f8fafc;
         --muted: #94a3b8;
         --border: #1e293b;
+        --border-soft: rgba(30, 41, 59, 0.55);
         --table-head: #151f32;
         --table-hover: #1b2840;
         --kpi-bg: #111827;
@@ -97,6 +102,7 @@
         --info-text: #7dd3fc;
         --hidden-bg: #1e293b;
         --group-parent-bg: #141e30;
+        --group-divider: #26354d;
         --dirty-bg: rgba(59, 130, 246, 0.10);
         --cell-dirty-bg: rgba(59, 130, 246, 0.24);
         --cell-dirty-border: #60a5fa;
@@ -124,15 +130,15 @@
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       border-bottom: 1px solid var(--border);
-      padding: clamp(8px, 0.9vw, 12px) clamp(14px, 1.8vw, 24px);
+      padding: clamp(8px, 0.85vw, 11px) clamp(12px, 1.5vw, 22px);
       display: grid;
       grid-template-columns: auto 1fr auto;
       align-items: center;
-      gap: clamp(8px, 1vw, 14px);
+      gap: clamp(6px, 0.8vw, 12px);
       box-shadow: var(--shadow);
     }
     .brand-wrap { display: flex; align-items: center; gap: 10px; justify-self: start; min-width: 0; }
-    .brand { font-weight: 700; font-size: clamp(14px, 1.1vw, 16.5px); display: flex; align-items: center; gap: 8px; letter-spacing: -0.015em; white-space: nowrap; }
+    .brand { font-weight: 700; font-size: clamp(14px, 1.05vw, 16px); display: flex; align-items: center; gap: 8px; letter-spacing: -0.015em; white-space: nowrap; }
     .brand img { width: 22px; height: 22px; border-radius: 6px; object-fit: contain; flex-shrink: 0; }
     .role-pill {
       display: inline-flex;
@@ -167,12 +173,12 @@
       border: 1px solid rgba(255, 255, 255, 0.12);
       border-radius: 999px;
       padding: 5px 12px;
-      font-size: clamp(11.5px, 0.85vw, 13px);
+      font-size: clamp(11.5px, 0.82vw, 13px);
       font-weight: 500;
       box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08);
       transform: scale(0.94);
       opacity: 0.88;
-      max-width: clamp(190px, 24vw, 380px);
+      max-width: clamp(170px, 22vw, 340px);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -220,16 +226,16 @@
       50% { transform: scale(1.3); opacity: 1; }
     }
 
-    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(5px, 0.5vw, 8px); justify-self: end; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(4px, 0.45vw, 7px); justify-self: end; }
 
     input, button {
-      padding: 5px clamp(8px, 0.7vw, 12px);
+      padding: 5px clamp(7px, 0.65vw, 11px);
       border-radius: 8px;
       border: 1px solid var(--border);
-      font-size: clamp(12px, 0.82vw, 13.5px);
+      font-size: clamp(12px, 0.8vw, 13.5px);
       background: var(--card);
       color: var(--text);
-      height: clamp(30px, 2.3vw, 34px);
+      height: clamp(30px, 2.25vw, 34px);
       transition: all 0.22s var(--ease-ios);
     }
     input:focus, .combo-display-btn:focus {
@@ -319,15 +325,15 @@
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 8px;
-      height: clamp(30px, 2.3vw, 34px);
+      height: clamp(30px, 2.25vw, 34px);
       padding: 5px 11px;
-      font-size: clamp(12px, 0.82vw, 13.5px);
+      font-size: clamp(12px, 0.8vw, 13.5px);
       font-weight: 500;
       display: inline-flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      min-width: 155px;
+      min-width: 150px;
       max-width: 260px;
     }
     .multi-select-btn span:first-child {
@@ -407,8 +413,8 @@
     }
     .combo-wrap.compact .combo-input,
     .combo-wrap.compact .combo-display-btn {
-      height: clamp(30px, 2.3vw, 34px);
-      font-size: clamp(12px, 0.82vw, 13.5px);
+      height: clamp(30px, 2.25vw, 34px);
+      font-size: clamp(12px, 0.8vw, 13.5px);
       padding-top: 4px;
       padding-bottom: 4px;
     }
@@ -498,45 +504,48 @@
       text-align: center;
     }
 
+    /* ================= CLEAN TABLE & SMOOTH TREE ACCORDION ================= */
     .table-wrap {
       width: 100%;
       overflow: auto;
       max-height: calc(100vh - 245px);
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: 12px;
     }
     table { width: 100%; border-collapse: collapse; font-size: clamp(12px, 0.82vw, 13.5px); }
     th, td {
-      border-bottom: 1px solid var(--border);
-      border-right: 1px solid var(--border);
-      padding: clamp(7px, 0.65vw, 10px) clamp(8px, 0.8vw, 13px);
+      border-bottom: 1px solid var(--border-soft);
+      border-right: none;
+      padding: clamp(8px, 0.68vw, 11px) clamp(10px, 0.9vw, 14px);
       text-align: center;
       vertical-align: middle;
       white-space: nowrap;
     }
     th.col-left, td.col-left { text-align: left; }
-    th:last-child, td:last-child { border-right: none; }
     th {
       position: sticky;
       top: 0;
       z-index: 10;
       background: var(--table-head);
+      border-bottom: 1px solid var(--border);
       font-weight: 600;
-      font-size: clamp(11.5px, 0.8vw, 13px);
+      font-size: clamp(11.5px, 0.78vw, 12.8px);
+      color: var(--muted);
       user-select: none;
       cursor: pointer;
-      transition: background-color 0.15s ease;
+      transition: background-color 0.15s ease, color 0.15s ease;
     }
-    th:hover { background: var(--table-hover); }
+    th:hover { background: var(--table-hover); color: var(--text); }
     th .th-inner { display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: 100%; }
     th.col-left .th-inner { justify-content: flex-start; }
     th .sort-ind { font-size: 10.5px; color: var(--primary); }
     th.no-sort { cursor: default; }
 
     tbody tr { transition: background-color 0.18s ease; }
-    tbody tr:hover { filter: brightness(0.985); }
+    tbody tr:hover { background: color-mix(in srgb, var(--table-hover) 65%, transparent); }
+
     tbody.customer-group + tbody.customer-group tr:first-child td {
-      border-top: 2px solid var(--border);
+      border-top: 1.5px solid var(--group-divider);
     }
 
     tr.group-parent-row {
@@ -545,68 +554,110 @@
     }
     tr.group-parent-row:hover {
       background: var(--table-hover);
-      filter: none;
     }
-    tr.group-child-row td {
-      font-size: clamp(11.8px, 0.8vw, 13px);
+    tr.group-parent-row td {
+      border-bottom: 1px solid var(--border-soft);
     }
 
     .group-name-wrap {
       display: flex;
       align-items: center;
-      gap: 7px;
+      gap: 8px;
       text-align: left;
       white-space: normal;
-      min-width: 160px;
-      max-width: 280px;
+      min-width: 170px;
+      max-width: 290px;
     }
-    .group-toggle-btn {
+    .group-toggle-icon {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       width: 20px;
       height: 20px;
-      padding: 0;
       border-radius: 6px;
-      border: 1px solid var(--border);
-      background: var(--card);
       color: var(--muted);
-      font-size: 10px;
       flex-shrink: 0;
-      transform: none !important;
+      transition: transform 0.28s var(--ease-ios), color 0.18s ease, background-color 0.18s ease;
     }
-    .group-toggle-btn:hover {
+    tr.group-parent-row:hover .group-toggle-icon {
       color: var(--primary);
-      border-color: var(--primary);
-      background: var(--card);
+      background: color-mix(in srgb, var(--primary) 12%, transparent);
     }
-    .child-indent {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      padding-right: 4px;
-      color: var(--muted);
-      opacity: 0.65;
-      font-size: 13px;
-      user-select: none;
+    tbody.customer-group.is-collapsed .group-toggle-icon {
+      transform: rotate(-90deg);
     }
+
+    /* Smooth accordion animation for child rows */
+    tr.group-child-row td {
+      padding-top: clamp(6px, 0.55vw, 9px);
+      padding-bottom: clamp(6px, 0.55vw, 9px);
+      font-size: clamp(11.8px, 0.8vw, 13px);
+      transition: padding-top 0.28s var(--ease-ios), padding-bottom 0.28s var(--ease-ios), border-color 0.22s ease;
+    }
+    tr.group-child-row .cell-anim {
+      display: grid;
+      grid-template-rows: 1fr;
+      opacity: 1;
+      transition: grid-template-rows 0.28s var(--ease-ios), opacity 0.22s ease;
+    }
+    tr.group-child-row .cell-anim-inner {
+      overflow: hidden;
+      min-height: 0;
+    }
+    tbody.customer-group.is-collapsed tr.group-child-row td {
+      padding-top: 0 !important;
+      padding-bottom: 0 !important;
+      border-bottom-color: transparent !important;
+      border-top-color: transparent !important;
+    }
+    tbody.customer-group.is-collapsed tr.group-child-row .cell-anim {
+      grid-template-rows: 0fr;
+      opacity: 0;
+      pointer-events: none;
+    }
+    tbody.customer-group.is-collapsed tr.group-child-row {
+      pointer-events: none;
+    }
+
+    .child-filter-label {
+      position: relative;
+      padding-left: 12px;
+      text-align: left;
+      white-space: normal;
+      min-width: 140px;
+      max-width: 240px;
+    }
+    .child-filter-label::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 2px;
+      bottom: 2px;
+      width: 2.5px;
+      border-radius: 99px;
+      background: color-mix(in srgb, var(--primary) 42%, var(--border));
+    }
+
     .remark-cell {
       text-align: left;
       white-space: normal;
-      min-width: 110px;
+      min-width: 90px;
       max-width: 220px;
       word-break: break-word;
+      color: var(--text);
     }
     .status-summary-wrap {
       display: inline-flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: center;
-      gap: 4px;
+      gap: 5px;
     }
 
     tr.overdue { background: var(--danger-row); }
+    tr.overdue:hover { background: color-mix(in srgb, var(--danger-row) 80%, var(--table-hover)); }
     tr.pending { background: var(--warn-row); }
+    tr.pending:hover { background: color-mix(in srgb, var(--warn-row) 80%, var(--table-hover)); }
     tr.hidden-row { opacity: 0.65; background: var(--hidden-bg); }
     tr.dirty-row { background: var(--dirty-bg) !important; box-shadow: inset 3.5px 0 0 var(--primary); }
 
@@ -730,7 +781,7 @@
     }
     .modal {
       background: var(--card); border-radius: 16px; padding: 22px 24px;
-      width: 100%; max-width: 550px; max-height: 90vh; overflow-y: auto;
+      width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto;
       border: 1px solid var(--border);
       box-shadow: 0 24px 48px rgba(0, 0, 0, 0.3);
       transform: scale(0.92) translateY(14px);
@@ -791,13 +842,16 @@
 
     .print-footer { display: none; }
 
-    @media (max-width: 1360px) {
+    @media (max-width: 1440px) {
       .sync-tag { display: none; }
-      .dynamic-island { max-width: 220px; }
+      .dynamic-island { max-width: 210px; }
+    }
+
+    @media (max-width: 1300px) {
       .grid-kpis { grid-template-columns: repeat(3, minmax(140px, 1fr)); }
     }
 
-    @media (max-width: 1050px) {
+    @media (max-width: 1080px) {
       header {
         grid-template-columns: 1fr;
         justify-items: center;
@@ -827,6 +881,7 @@
         --text: #0f172a !important;
         --muted: #475569 !important;
         --border: #cbd5e1 !important;
+        --border-soft: #e2e8f0 !important;
         --table-head: #f1f5f9 !important;
         --table-hover: #ffffff !important;
         --kpi-bg: #ffffff !important;
@@ -843,6 +898,7 @@
         --info-text: #075985 !important;
         --hidden-bg: #f8fafc !important;
         --group-parent-bg: #f8fafc !important;
+        --group-divider: #94a3b8 !important;
         --shadow: none !important;
       }
 
@@ -870,7 +926,7 @@
       .welcome-overlay,
       .modal-backdrop,
       .combo-menu,
-      .group-toggle-btn,
+      .group-toggle-icon,
       #approvalCard,
       #authGateView,
       #auditPageView {
@@ -913,8 +969,14 @@
         page-break-inside: avoid;
       }
 
-      tbody.customer-group + tbody.customer-group tr:first-child td {
-        border-top: 1.8px solid #94a3b8 !important;
+      tbody.customer-group.is-collapsed tr.group-child-row td {
+        padding-top: 5px !important;
+        padding-bottom: 5px !important;
+        border-bottom-color: #e2e8f0 !important;
+      }
+      tbody.customer-group.is-collapsed tr.group-child-row .cell-anim {
+        grid-template-rows: 1fr !important;
+        opacity: 1 !important;
       }
 
       th {
@@ -982,8 +1044,8 @@
   </div>
 
   <div class="toolbar" id="appToolbar" style="display:none;">
-    <div id="sheetSelectHost" class="combo-host" style="min-width:190px;"></div>
-    <div id="viewAsSelectHost" class="combo-host" style="display:none;min-width:155px;"></div>
+    <div id="sheetSelectHost" class="combo-host" style="min-width:170px;"></div>
+    <div id="viewAsSelectHost" class="combo-host" style="display:none;min-width:140px;"></div>
 
     <button id="batchSaveBtn" class="warning" style="display:none;" onclick="commitBatchChanges()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
@@ -1151,6 +1213,7 @@
       <button class="icon-only" onclick="closeModal()">✕</button>
     </div>
     <input type="hidden" id="editRecordId" />
+    <input type="hidden" id="editModeType" value="create" />
 
     <div class="field">
       <label>Name *</label>
@@ -1207,6 +1270,7 @@
   const SESSION_USER_LABEL_PREFIX = "wf_user_label_v1_";
 
   const CHEVRON_SVG = `<svg class="combo-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>`;
+  const GROUP_CHEVRON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
 
   const ICONS = {
     bell: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`,
@@ -1313,7 +1377,7 @@
     },
     sortCol: "id",
     sortDir: "asc",
-    collapsedGroups: {}, // Empty by default = all multi-filter customers expanded by default
+    collapsedGroups: {}, // Empty = all expanded by default
     pendingOps: {}
   };
 
@@ -1679,8 +1743,12 @@
 
   function openPrintModal() {
     closeComboMenu();
-    const currentSel = getMultiValues("status");
-    setMultiValues("printStatus", currentSel.length > 0 ? currentSel : STATUS_OPTIONS.map(o => o.value));
+    // Default exclude "Archived" in Print modal
+    const currentSel = getMultiValues("status").filter(v => v !== "Archived");
+    const defaultSel = currentSel.length > 0
+      ? currentSel
+      : STATUS_OPTIONS.map(o => o.value).filter(v => v !== "Archived");
+    setMultiValues("printStatus", defaultSel);
     document.getElementById("printSelectModal").classList.add("show");
   }
 
@@ -2183,24 +2251,48 @@
     renderTable();
   }
 
-  function toggleCustomerGroup(groupKey) {
+  function syncToggleAllBtnLabel() {
+    const toggleBtn = document.getElementById("toggleAllGroupsBtn");
+    if (!toggleBtn) return;
+    if (lastVisibleMultiKeys.length > 0) {
+      toggleBtn.style.display = "inline-flex";
+      const allCollapsed = lastVisibleMultiKeys.every(k => currentState.collapsedGroups[k]);
+      toggleBtn.textContent = allCollapsed ? "Expand All" : "Collapse All";
+    } else {
+      toggleBtn.style.display = "none";
+    }
+  }
+
+  // Smooth in-place CSS toggle (no DOM rebuild)
+  function toggleCustomerGroup(el) {
+    const tbody = el && el.closest("tbody.customer-group");
+    if (!tbody) return;
+    const groupKey = tbody.dataset.groupKey;
+    if (!groupKey) return;
+
     if (currentState.collapsedGroups[groupKey]) {
       delete currentState.collapsedGroups[groupKey];
+      tbody.classList.remove("is-collapsed");
     } else {
       currentState.collapsedGroups[groupKey] = true;
+      tbody.classList.add("is-collapsed");
     }
-    renderTable();
+    syncToggleAllBtnLabel();
   }
 
   function toggleAllGroups() {
     if (lastVisibleMultiKeys.length === 0) return;
     const allCollapsed = lastVisibleMultiKeys.every(k => currentState.collapsedGroups[k]);
+    const tbodies = document.querySelectorAll('tbody.customer-group[data-multi="1"]');
+
     if (allCollapsed) {
       lastVisibleMultiKeys.forEach(k => delete currentState.collapsedGroups[k]);
+      tbodies.forEach(tb => tb.classList.remove("is-collapsed"));
     } else {
       lastVisibleMultiKeys.forEach(k => { currentState.collapsedGroups[k] = true; });
+      tbodies.forEach(tb => tb.classList.add("is-collapsed"));
     }
-    renderTable();
+    syncToggleAllBtnLabel();
   }
 
   /* ================= BATCH STAGING ================= */
@@ -2292,7 +2384,7 @@
     `).join("");
   }
 
-  /* ================= TABLE RENDERING (CUSTOMER GROUPING + EXPAND/COLLAPSE) ================= */
+  /* ================= TABLE RENDERING (CLEAN GROUPING + SMOOTH ACCORDION) ================= */
 
   function renderDynamicHeaders() {
     const visibleHeaders = currentState.sheetHeaders.filter(h =>
@@ -2341,17 +2433,18 @@
       return `<b>${esc(rec.id)}</b>${rec._staged ? ` <span class="badge dirty">Unsaved</span>` : ""}`;
     }
     if (headerName === "Name") {
-      if (opts.isChild) {
-        return `<div class="child-indent" title="${esc(rec.name)}">↳</div>`;
-      }
-      return wrapDiff(`<div style="text-align:left;white-space:normal;min-width:140px;max-width:260px;"><b>${esc(rec.name)}</b></div>`, "Name");
+      if (opts.isChild) return "";
+      return wrapDiff(`<div style="text-align:left;white-space:normal;min-width:150px;max-width:270px;"><b>${esc(rec.name)}</b></div>`, "Name");
     }
     if (headerName === "Remark") {
       if (opts.isChild) return "";
       const rText = rec.remark || "";
-      return wrapDiff(`<div class="remark-cell">${rText ? esc(rText) : `<span style="color:var(--muted);opacity:0.45;">—</span>`}</div>`, "Remark");
+      return wrapDiff(`<div class="remark-cell">${esc(rText)}</div>`, "Remark");
     }
     if (headerName === "Filter / Service Name" || headerName === "Phone Number") {
+      if (opts.isChild) {
+        return wrapDiff(`<div class="child-filter-label">${esc(rec.filterOrPhone)}</div>`, headerName);
+      }
       return wrapDiff(`<div style="text-align:left;white-space:normal;min-width:130px;max-width:240px;">${esc(rec.filterOrPhone)}</div>`, headerName);
     }
     if (headerName === "Machine Usage" || headerName === "Machine usage") {
@@ -2382,7 +2475,7 @@
     return Boolean(headerName === "Machine usage" ? diffs["Machine Usage"] : diffs[headerName]);
   }
 
-  function buildRowActionsHtml(r, canApproveOrRestore, canRequestDelete) {
+  function buildRowActionsHtml(r, canApproveOrRestore, canRequestDelete, isChild = false) {
     let actions = "";
     if (r._staged) {
       actions += `<button class="icon-only" onclick="unstageOperation('${esc(r._opKey)}')" title="Undo Unsaved Change">${ICONS.restore}</button>`;
@@ -2391,8 +2484,10 @@
         actions += `<button class="info icon-only" onclick="stageOperation('${esc(r._opKey)}', { id: '${esc(r.id)}', type: 'markNotified' })" title="Mark as Notified">${ICONS.bell}</button>`;
       }
       actions += `<button class="success icon-only" onclick="stageOperation('${esc(r._opKey)}', { id: '${esc(r.id)}', type: 'confirmDone' })" title="Confirm Done (Next Cycle)">${ICONS.check}</button>`;
-      actions += `<button class="icon-only" onclick="openEditById('${esc(r.id)}')" title="Edit Record">${ICONS.edit}</button>`;
-
+      // Child rows do NOT have an Edit button — editing is unified on the parent customer row
+      if (!isChild) {
+        actions += `<button class="icon-only" onclick="openEditById('${esc(r.id)}')" title="Edit Record">${ICONS.edit}</button>`;
+      }
       if (!r.isHidden) {
         actions += `<button class="danger icon-only" onclick="promptStageAction('${esc(r._opKey)}', '${esc(r.id)}', 'directHide', 'Delete reason:')" title="Delete">${ICONS.trash}</button>`;
         if (canRequestDelete) {
@@ -2421,14 +2516,12 @@
     return `<div class="status-summary-wrap">${parts.join("")}</div>`;
   }
 
-  function renderParentGroupRow(group, visibleHeaders, isCollapsed) {
-    const firstExisting = group.items.find(it => !(it._staged && it._staged.type === "create"));
+  function renderParentGroupRow(group, visibleHeaders) {
+    const hasExisting = group.items.some(it => !(it._staged && it._staged.type === "create"));
     const stagedRemarkItem = group.items.find(it => it._cellDiffs && it._cellDiffs["Remark"]);
     const remarkDiff = stagedRemarkItem ? stagedRemarkItem._cellDiffs["Remark"] : null;
-    const arrow = isCollapsed ? "▶" : "▼";
     const usageAllTrue = group.items.every(it => it.machineUsage);
     const usageAllFalse = group.items.every(it => !it.machineUsage);
-    const dash = `<span style="color:var(--muted);opacity:0.45;">—</span>`;
 
     const tds = visibleHeaders.map(h => {
       const leftCls = LEFT_ALIGN_HEADERS.has(h) ? "col-left" : "";
@@ -2442,21 +2535,16 @@
       if (h === "Name") {
         return `<td${clsAttr}>
           <div class="group-name-wrap">
-            <button type="button" class="group-toggle-btn" aria-label="Toggle filters" onclick="event.stopPropagation(); toggleCustomerGroup('${esc(group.key)}')">${arrow}</button>
+            <span class="group-toggle-icon" aria-hidden="true">${GROUP_CHEVRON_SVG}</span>
             <b>${esc(group.name)}</b>
             <span class="badge group-pill">${group.items.length} filters</span>
           </div>
         </td>`;
       }
       if (h === "Remark") {
-        const inner = group.remark
-          ? `<div class="remark-cell">${esc(group.remark)}</div>`
-          : `<div class="remark-cell">${dash}</div>`;
+        const inner = `<div class="remark-cell">${esc(group.remark || "")}</div>`;
         const withDiff = remarkDiff ? `${inner}<span class="diff-old">${esc(remarkDiff.oldVal)}</span>` : inner;
         return `<td${clsAttr}>${withDiff}</td>`;
-      }
-      if (h === "Filter / Service Name") {
-        return `<td${clsAttr}><span style="color:var(--muted);font-size:12px;">${group.items.length} filters</span></td>`;
       }
       if (h === "Machine Usage" || h === "Machine usage") {
         if (usageAllTrue) return `<td${clsAttr}><span class="badge ok">TRUE</span></td>`;
@@ -2466,15 +2554,16 @@
       if (h === "Status") {
         return `<td${clsAttr}>${renderGroupSummaryBadges(group.items)}</td>`;
       }
-      return `<td${clsAttr}>${dash}</td>`;
+      // Keep date / filter / notif columns cleanly empty on parent header row
+      return `<td${clsAttr}></td>`;
     });
 
-    const parentActions = firstExisting
-      ? `<button class="icon-only" onclick="event.stopPropagation(); openEditById('${esc(firstExisting.id)}')" title="Edit Customer / Add Filter">${ICONS.edit}</button>`
+    const parentActions = hasExisting
+      ? `<button class="icon-only" onclick="event.stopPropagation(); openCustomerEditFromEl(this)" title="Edit Customer & All Filters">${ICONS.edit}</button>`
       : "";
     tds.push(`<td><div class="row-actions">${parentActions}</div></td>`);
 
-    return `<tr class="group-parent-row" onclick="toggleCustomerGroup('${esc(group.key)}')">${tds.join("")}</tr>`;
+    return `<tr class="group-parent-row" onclick="toggleCustomerGroup(this)">${tds.join("")}</tr>`;
   }
 
   function renderRecordRow(r, visibleHeaders, canApproveOrRestore, canRequestDelete, isChild = false) {
@@ -2485,15 +2574,17 @@
     else if (r.status === "REPLACEMENT REQUIRED") trClasses.push("overdue");
     else if (r.status === "Pending Notification") trClasses.push("pending");
 
-    const actions = buildRowActionsHtml(r, canApproveOrRestore, canRequestDelete);
+    const actions = buildRowActionsHtml(r, canApproveOrRestore, canRequestDelete, isChild);
+    const wrapAnim = (html) => isChild ? `<div class="cell-anim"><div class="cell-anim-inner">${html}</div></div>` : html;
+
     const rowCells = visibleHeaders.map(h => {
       const classes = [];
       if (LEFT_ALIGN_HEADERS.has(h)) classes.push("col-left");
       if (isCellDirty(r, h, { isChild })) classes.push("cell-changed");
       const clsAttr = classes.length ? ` class="${classes.join(" ")}"` : "";
-      return `<td${clsAttr}>${renderCellContent(r, h, { isChild })}</td>`;
+      return `<td${clsAttr}>${wrapAnim(renderCellContent(r, h, { isChild }))}</td>`;
     });
-    rowCells.push(`<td><div class="row-actions">${actions}</div></td>`);
+    rowCells.push(`<td>${wrapAnim(`<div class="row-actions">${actions}</div>`)}</td>`);
     return `<tr class="${trClasses.join(" ")}">${rowCells.join("")}</tr>`;
   }
 
@@ -2548,7 +2639,6 @@
         };
       });
 
-    // Track staged customer-level remark edits so all sibling rows reflect them immediately
     const stagedRemarkByCustomer = {};
     Object.values(currentState.pendingOps).forEach(op => {
       if (op.type === "update" && op.payload && Object.prototype.hasOwnProperty.call(op.payload, "Remark")) {
@@ -2627,7 +2717,6 @@
 
     const combined = stagedCreates.concat(mergedExisting);
 
-    // Precompute each customer's primary No (minimum numeric ID across all non-hidden records)
     const customerPrimaryId = {};
     for (const item of combined) {
       const k = String(item.name || "").trim().toLowerCase();
@@ -2652,7 +2741,6 @@
         || String(r.filterOrPhone).toLowerCase().includes(q);
     });
 
-    // Build customer groups
     const groupMap = new Map();
     for (const item of filtered) {
       const key = String(item.name || "").trim().toLowerCase() || `__row_${item.id}`;
@@ -2677,7 +2765,6 @@
     const col = currentState.sortCol;
     const dir = currentState.sortDir === "asc" ? 1 : -1;
 
-    // Sort child items inside each customer group
     groups.forEach(g => {
       g.items.sort((a, b) => {
         if (printActiveMode || col === "id") {
@@ -2689,7 +2776,6 @@
       });
     });
 
-    // Sort customer groups
     groups.sort((a, b) => {
       if (printActiveMode) {
         if (a.minId !== b.minId) return a.minId - b.minId;
@@ -2717,32 +2803,19 @@
     });
 
     lastVisibleMultiKeys = groups.filter(g => g.items.length > 1).map(g => g.key);
-    const toggleBtn = document.getElementById("toggleAllGroupsBtn");
-    if (toggleBtn) {
-      if (lastVisibleMultiKeys.length > 0) {
-        toggleBtn.style.display = "inline-flex";
-        const allCollapsed = lastVisibleMultiKeys.every(k => currentState.collapsedGroups[k]);
-        toggleBtn.textContent = allCollapsed ? "Expand All" : "Collapse All";
-      } else {
-        toggleBtn.style.display = "none";
-      }
-    }
+    syncToggleAllBtnLabel();
 
     document.getElementById("rowCountLabel").textContent =
       `Showing ${groups.length} customer(s) · ${filtered.length} of ${combined.length} filter(s)`;
 
     const tbodiesHtml = groups.map(g => {
-      // Single-filter customer: flat row, no expand/collapse
       if (g.items.length === 1) {
-        return `<tbody class="customer-group">${renderRecordRow(g.items[0], visibleHeaders, canApproveOrRestore, canRequestDelete, false)}</tbody>`;
+        return `<tbody class="customer-group" data-group-key="${esc(g.key)}" data-multi="0">${renderRecordRow(g.items[0], visibleHeaders, canApproveOrRestore, canRequestDelete, false)}</tbody>`;
       }
-      // Multi-filter customer: parent header row + child rows (expanded by default & always expanded in print)
       const isCollapsed = !printActiveMode && Boolean(currentState.collapsedGroups[g.key]);
-      const parentHtml = renderParentGroupRow(g, visibleHeaders, isCollapsed);
-      const childrenHtml = isCollapsed
-        ? ""
-        : g.items.map(r => renderRecordRow(r, visibleHeaders, canApproveOrRestore, canRequestDelete, true)).join("");
-      return `<tbody class="customer-group">${parentHtml}${childrenHtml}</tbody>`;
+      const parentHtml = renderParentGroupRow(g, visibleHeaders);
+      const childrenHtml = g.items.map(r => renderRecordRow(r, visibleHeaders, canApproveOrRestore, canRequestDelete, true)).join("");
+      return `<tbody class="customer-group${isCollapsed ? " is-collapsed" : ""}" data-group-key="${esc(g.key)}" data-multi="1">${parentHtml}${childrenHtml}</tbody>`;
     }).join("") || `<tbody><tr><td colspan="${visibleHeaders.length + 1}" style="color:var(--muted);padding:18px;">No matching records</td></tr></tbody>`;
 
     const tableEl = document.getElementById("recordsTable");
@@ -2770,7 +2843,7 @@
     stageOperation(opKey, { id, type, reason });
   }
 
-  /* ================= REUSABLE ENGINE 3: UNIFIED RECORD MODAL & BINDED FILTERS ================= */
+  /* ================= REUSABLE ENGINE 3: UNIFIED CUSTOMER / RECORD MODAL ================= */
 
   function onBindFilterChange(rowId) {
     const val = getDropdownValue(`bindFilterInp_${rowId}`).trim();
@@ -2797,18 +2870,20 @@
     const firstExistingDateInp = list.querySelector('input[type="date"]');
     const defaultDate = opts.date || (firstExistingDateInp && firstExistingDateInp.value) || new Date().toISOString().slice(0, 10);
 
-    const isEditing = Boolean(document.getElementById("editRecordId").value);
-    const isNewExtra = (opts.isNewExtra !== undefined && opts.isNewExtra !== null)
-      ? Boolean(opts.isNewExtra)
-      : (isEditing && list.children.length > 0);
+    const recordId = opts.recordId !== undefined && opts.recordId !== null ? String(opts.recordId) : "";
+    const isExistingRow = Boolean(recordId);
+    const isEditMode = document.getElementById("editModeType").value === "edit";
+    const isNewExtra = !isExistingRow && isEditMode;
 
     const card = document.createElement("div");
     card.className = "filter-bind-card";
     card.id = `bindCard_${rowId}`;
     card.dataset.bindId = rowId;
+    card.dataset.recordId = recordId;
     card.dataset.isNewExtra = isNewExtra ? "1" : "0";
 
-    const canRemove = list.children.length > 0;
+    // Only allow removing newly-added cards inside modal (existing filters use row Trash button for audit reason)
+    const canRemove = isEditMode ? !isExistingRow : (list.children.length > 0);
     card.innerHTML = `
       <div class="filter-bind-top">
         <span></span>
@@ -2843,7 +2918,12 @@
   function refreshBindTitles() {
     Array.from(document.querySelectorAll("#filterBindList .filter-bind-card")).forEach((c, idx) => {
       const labelEl = c.querySelector(".filter-bind-top span");
-      if (labelEl) labelEl.textContent = c.dataset.isNewExtra === "1" ? `Additional Filter (New Row #${idx + 1})` : `Filter #${idx + 1}`;
+      if (!labelEl) return;
+      if (c.dataset.isNewExtra === "1") {
+        labelEl.textContent = `New Filter (#${idx + 1})`;
+      } else {
+        labelEl.textContent = `Filter #${idx + 1}`;
+      }
     });
   }
 
@@ -2855,6 +2935,7 @@
       const dateInp = document.getElementById(`bindLastDate_${id}`);
       return {
         bindId: id,
+        recordId: c.dataset.recordId || "",
         filterName: getDropdownValue(`bindFilterInp_${id}`).trim(),
         cycleDays: (!isNaN(cycleRaw) && cycleRaw > 0) ? cycleRaw : getPresetDefaultCycle(),
         lastDate: (dateInp && dateInp.value) || todayStr
@@ -2864,7 +2945,83 @@
 
   function openEditById(id) {
     const rec = currentState.records.find(r => String(r.id) === String(id));
-    if (rec) openRecordModal(rec);
+    if (!rec) return;
+    if (currentState.activeSheet === "RED") {
+      const key = String(rec.name || "").trim().toLowerCase();
+      openCustomerEditModal(key, rec);
+    } else {
+      openRecordModal(rec);
+    }
+  }
+
+  function openCustomerEditFromEl(btn) {
+    const tbody = btn && btn.closest("tbody.customer-group");
+    if (!tbody) return;
+    const key = tbody.dataset.groupKey;
+    if (key) openCustomerEditModal(key, null);
+  }
+
+  function openCustomerEditModal(customerKey, fallbackRec = null) {
+    closeComboMenu();
+    const isRed = (currentState.activeSheet === "RED");
+    if (!isRed) {
+      if (fallbackRec) openRecordModal(fallbackRec);
+      return;
+    }
+
+    // Load all non-hidden existing records for this customer (or all matching if archived)
+    let customerRows = currentState.records.filter(r =>
+      String(r.name || "").trim().toLowerCase() === customerKey && !r.isHidden
+    );
+    if (customerRows.length === 0) {
+      customerRows = currentState.records.filter(r =>
+        String(r.name || "").trim().toLowerCase() === customerKey
+      );
+    }
+    if (customerRows.length === 0 && fallbackRec) {
+      customerRows = [fallbackRec];
+    }
+    if (customerRows.length === 0) return;
+
+    customerRows.sort((a, b) => Number(a.id || 0) - Number(b.id || 0));
+    const primary = customerRows[0];
+
+    document.getElementById("fRedBindSection").style.display = "block";
+    document.getElementById("fUsageGroup").style.display = "block";
+    document.getElementById("fGreenPhoneGroup").style.display = "none";
+    document.getElementById("fGreenDateGroup").style.display = "none";
+    document.getElementById("fGreenCycleGroup").style.display = "none";
+
+    document.getElementById("editModeType").value = "edit";
+    document.getElementById("editRecordId").value = String(primary.id);
+    document.getElementById("modalTitle").textContent =
+      `Edit Customer #${primary.id} (${customerRows.length} ${customerRows.length > 1 ? "filters" : "filter"})`;
+    document.getElementById("modalSubmitBtn").textContent = "Stage (Enter)";
+
+    // Reflect any previously staged edits on this customer
+    const firstStaged = currentState.pendingOps[`row_${primary.id}`];
+    const stagedP = (firstStaged && firstStaged.type === "update" && firstStaged.payload) || {};
+    const existingRemark = customerRows.map(r => r.remark).find(Boolean) || "";
+
+    document.getElementById("fName").value = stagedP["Name"] !== undefined ? stagedP["Name"] : (primary.name || "");
+    document.getElementById("fRemark").value = stagedP["Remark"] !== undefined ? stagedP["Remark"] : existingRemark;
+    const initUsage = stagedP["Machine usage"] !== undefined ? Boolean(stagedP["Machine usage"]) : Boolean(primary.machineUsage);
+    setDropdownValue("fUsage", initUsage ? "TRUE" : "FALSE");
+
+    document.getElementById("filterBindList").innerHTML = "";
+    customerRows.forEach(r => {
+      const op = currentState.pendingOps[`row_${r.id}`];
+      const p = (op && op.type === "update" && op.payload) || {};
+      addFilterBindRow({
+        recordId: String(r.id),
+        filter: p["Filter / Service Name"] !== undefined ? p["Filter / Service Name"] : (r.filterOrPhone || ""),
+        cycle: p["Change Cycle (Days)"] !== undefined ? p["Change Cycle (Days)"] : (r.cycleDays || getPresetDefaultCycle()),
+        date: p["Last Changed Date"] !== undefined ? p["Last Changed Date"] : (r.lastChangedDate || "")
+      });
+    });
+
+    document.getElementById("editModal").classList.add("show");
+    setTimeout(() => document.getElementById("fName").focus(), 50);
   }
 
   function openRecordModal(rec = null) {
@@ -2879,6 +3036,7 @@
     document.getElementById("fGreenDateGroup").style.display = isRed ? "none" : "block";
     document.getElementById("fGreenCycleGroup").style.display = isRed ? "none" : "block";
 
+    document.getElementById("editModeType").value = isEdit ? "edit" : "create";
     document.getElementById("modalTitle").textContent = isEdit
       ? `Edit Record #${rec.id} (${isRed ? "RED" : "GREEN"})`
       : (isRed ? "Add New — RED (Water Filter)" : "Add New — GREEN (Itsaso Filter)");
@@ -2891,7 +3049,7 @@
       setDropdownValue("fUsage", isEdit ? (rec.machineUsage ? "TRUE" : "FALSE") : "TRUE");
       document.getElementById("filterBindList").innerHTML = "";
       addFilterBindRow(isEdit
-        ? { filter: rec.filterOrPhone || "", cycle: rec.cycleDays || getPresetDefaultCycle(), date: rec.lastChangedDate || "", isNewExtra: false }
+        ? { recordId: String(rec.id), filter: rec.filterOrPhone || "", cycle: rec.cycleDays || getPresetDefaultCycle(), date: rec.lastChangedDate || "" }
         : { date: todayStr }
       );
     } else {
@@ -2938,6 +3096,7 @@
   function submitModal() {
     closeComboMenu();
     const id = document.getElementById("editRecordId").value;
+    const isEditMode = document.getElementById("editModeType").value === "edit";
     const isRed = (currentState.activeSheet === "RED");
     const name = document.getElementById("fName").value.trim();
     const remark = document.getElementById("fRemark").value.trim();
@@ -2959,7 +3118,7 @@
       };
       closeModal();
 
-      if (id) {
+      if (isEditMode && id) {
         const orig = currentState.records.find(r => String(r.id) === String(id));
         if (!hasRecordChanges(orig, payload, false)) {
           showIsland("No changes made", "ok", false);
@@ -2993,25 +3152,25 @@
     const usageBool = (getDropdownValue("fUsage") === "TRUE");
     closeModal();
 
-    if (id) {
-      const orig = currentState.records.find(r => String(r.id) === String(id));
-      const firstPayload = buildRedRowPayload(name, remark, bindRows[0], usageBool);
+    if (isEditMode) {
       let stagedAny = false;
-
-      if (hasRecordChanges(orig, firstPayload, true)) {
-        stageOperation(`row_${id}`, { id, type: "update", payload: firstPayload });
-        stagedAny = true;
-      }
-
-      for (let i = 1; i < bindRows.length; i++) {
-        stageOperation(`new_${Date.now()}_${i}_${Math.floor(Math.random() * 1000)}`, {
-          id: null,
-          type: "create",
-          payload: buildRedRowPayload(name, remark, bindRows[i], usageBool)
-        });
-        stagedAny = true;
-      }
-
+      bindRows.forEach((row, idx) => {
+        const payload = buildRedRowPayload(name, remark, row, usageBool);
+        if (row.recordId) {
+          const orig = currentState.records.find(r => String(r.id) === String(row.recordId));
+          if (hasRecordChanges(orig, payload, true)) {
+            stageOperation(`row_${row.recordId}`, { id: row.recordId, type: "update", payload });
+            stagedAny = true;
+          }
+        } else {
+          stageOperation(`new_${Date.now()}_${idx}_${Math.floor(Math.random() * 1000)}`, {
+            id: null,
+            type: "create",
+            payload
+          });
+          stagedAny = true;
+        }
+      });
       if (!stagedAny) showIsland("No changes made", "ok", false);
     } else {
       bindRows.forEach((row, idx) => {
