@@ -39,7 +39,7 @@
       --island-text: #f8fafc;
       --shadow: 0 6px 20px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.04);
       --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-      --ease-ios: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
     }
 
     :root[data-theme="dark"] {
@@ -504,15 +504,21 @@
       text-align: center;
     }
 
-    /* ================= CLEAN TABLE & ZERO-REFLOW GPU ACCORDION ================= */
+    /* ================= CLEAN TABLE & iOS FLIP ACCORDION ================= */
     .table-wrap {
       width: 100%;
       overflow: auto;
       max-height: calc(100vh - 245px);
       border: 1px solid var(--border);
       border-radius: 12px;
+      background: var(--card);
     }
-    table { width: 100%; border-collapse: collapse; font-size: clamp(12px, 0.82vw, 13.5px); }
+    table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: clamp(12px, 0.82vw, 13.5px);
+    }
     th, td {
       border-bottom: 1px solid var(--border-soft);
       border-right: none;
@@ -525,7 +531,7 @@
     th {
       position: sticky;
       top: 0;
-      z-index: 10;
+      z-index: 15;
       background: var(--table-head);
       border-bottom: 1px solid var(--border);
       font-weight: 600;
@@ -541,7 +547,10 @@
     th .sort-ind { font-size: 10.5px; color: var(--primary); }
     th.no-sort { cursor: default; }
 
-    tbody tr { transition: background-color 0.18s ease; }
+    tbody.customer-group {
+      position: relative;
+    }
+    tbody tr { transition: background-color 0.16s ease; }
     tbody tr:hover { background: color-mix(in srgb, var(--table-hover) 65%, transparent); }
 
     tbody.customer-group + tbody.customer-group tr:first-child td {
@@ -549,14 +558,17 @@
     }
 
     tr.group-parent-row {
-      background: var(--group-parent-bg);
       cursor: pointer;
     }
-    tr.group-parent-row:hover {
-      background: var(--table-hover);
-    }
     tr.group-parent-row td {
+      position: relative;
+      z-index: 3;
+      background: var(--group-parent-bg);
       border-bottom: 1px solid var(--border-soft);
+      transition: background-color 0.16s ease;
+    }
+    tr.group-parent-row:hover td {
+      background: var(--table-hover);
     }
 
     .group-name-wrap {
@@ -577,7 +589,7 @@
       border-radius: 6px;
       color: var(--muted);
       flex-shrink: 0;
-      transition: transform 0.22s var(--ease-ios), color 0.18s ease, background-color 0.18s ease;
+      transition: transform 0.3s var(--ease-ios), color 0.18s ease, background-color 0.18s ease;
     }
     tr.group-parent-row:hover .group-toggle-icon {
       color: var(--primary);
@@ -588,7 +600,10 @@
       transform: rotate(-90deg);
     }
 
-    /* Zero-reflow GPU accordion animation for child rows */
+    tr.group-child-row {
+      position: relative;
+      z-index: 1;
+    }
     tr.group-child-row td {
       padding-top: clamp(6px, 0.55vw, 9px);
       padding-bottom: clamp(6px, 0.55vw, 9px);
@@ -597,22 +612,8 @@
     tbody.customer-group.is-collapsed tr.group-child-row {
       display: none;
     }
-    tbody.customer-group.is-expanding tr.group-child-row {
-      animation: childRowIn 0.18s var(--ease-ios) both;
-      will-change: transform, opacity;
-    }
     tbody.customer-group.is-collapsing tr.group-child-row {
-      animation: childRowOut 0.12s ease-out forwards;
-      will-change: transform, opacity;
       pointer-events: none;
-    }
-    @keyframes childRowIn {
-      from { opacity: 0; transform: translateY(-6px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    @keyframes childRowOut {
-      from { opacity: 1; transform: translateY(0); }
-      to { opacity: 0; transform: translateY(-4px); }
     }
 
     .child-filter-label {
@@ -1128,7 +1129,7 @@
         </div>
       </div>
 
-      <div class="table-wrap">
+      <div class="table-wrap" id="recordsTableWrap">
         <table id="recordsTable">
           <thead id="dynamicThead"></thead>
         </table>
@@ -1259,6 +1260,10 @@
   const CLIENT_CACHE_PREFIX = "wf_snap_v7_";
   const SESSION_USER_LABEL_PREFIX = "wf_user_label_v1_";
 
+  const IOS_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
+  const IOS_EXPAND_MS = 320;
+  const IOS_COLLAPSE_MS = 280;
+
   const CHEVRON_SVG = `<svg class="combo-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>`;
   const GROUP_CHEVRON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
 
@@ -1339,6 +1344,7 @@
   let savedStatusesBeforePrint = null;
   let savedSortBeforePrint = null;
   let lastVisibleMultiKeys = [];
+  let activeAccordionCleanup = null;
 
   let currentState = {
     email: "",
@@ -1743,6 +1749,7 @@
 
   function openPrintModal() {
     closeComboMenu();
+    flushActiveAccordionAnim();
     const currentSel = getMultiValues("status").filter(v => v !== "Archived");
     setMultiValues("printStatus", currentSel.length > 0 ? currentSel : DEFAULT_ACTIVE_STATUSES);
     document.getElementById("printSelectModal").classList.add("show");
@@ -1886,6 +1893,7 @@
 
   function openAuditPage() {
     closeComboMenu();
+    flushActiveAccordionAnim();
     document.getElementById("dashboardView").style.display = "none";
     document.getElementById("auditPageView").style.display = "block";
     document.getElementById("auditPageTitle").textContent = `Audit Log — ${currentState.activeSheet}`;
@@ -2250,6 +2258,30 @@
     renderTable();
   }
 
+  /* ================= iOS-GRADE VIEWPORT FLIP ACCORDION ENGINE ================= */
+
+  function flushActiveAccordionAnim() {
+    if (typeof activeAccordionCleanup === "function") {
+      const fn = activeAccordionCleanup;
+      activeAccordionCleanup = null;
+      fn();
+    }
+  }
+
+  function getVisibleSiblingsBelow(targetTbody, extraBufferPx = 0) {
+    const wrap = document.getElementById("recordsTableWrap");
+    const bottomLimit = (wrap ? wrap.getBoundingClientRect().bottom : window.innerHeight) + extraBufferPx + 220;
+    const list = [];
+    let sib = targetTbody.nextElementSibling;
+    while (sib) {
+      const rect = sib.getBoundingClientRect();
+      if (rect.top > bottomLimit) break;
+      list.push(sib);
+      sib = sib.nextElementSibling;
+    }
+    return list;
+  }
+
   function syncToggleAllBtnLabel() {
     const toggleBtn = document.getElementById("toggleAllGroupsBtn");
     if (!toggleBtn) return;
@@ -2263,55 +2295,163 @@
   }
 
   function toggleCustomerGroup(el) {
-    const tbody = el && el.closest("tbody.customer-group");
-    if (!tbody) return;
-    const groupKey = tbody.dataset.groupKey;
+    const targetTbody = el && el.closest("tbody.customer-group");
+    if (!targetTbody) return;
+    const groupKey = targetTbody.dataset.groupKey;
     if (!groupKey) return;
 
-    if (tbody._animTimer) {
-      clearTimeout(tbody._animTimer);
-      tbody._animTimer = null;
+    // Finalize any in-flight accordion cleanly so coordinates stay 100% accurate
+    flushActiveAccordionAnim();
+
+    const parentRow = targetTbody.querySelector("tr.group-parent-row");
+    const childRows = Array.from(targetTbody.querySelectorAll("tr.group-child-row"));
+    const isCurrentlyCollapsed = Boolean(currentState.collapsedGroups[groupKey]);
+
+    if (isCurrentlyCollapsed) {
+      // === EXPAND (FLIP: single layout update + synchronized GPU glide) ===
+      delete currentState.collapsedGroups[groupKey];
+      const beforeH = targetTbody.getBoundingClientRect().height;
+      const siblingsBelow = getVisibleSiblingsBelow(targetTbody, 0);
+
+      targetTbody.classList.remove("is-collapsed", "is-collapsing");
+      const afterH = targetTbody.getBoundingClientRect().height;
+      const deltaH = afterH - beforeH;
+      const parentBottom = parentRow ? parentRow.getBoundingClientRect().bottom : 0;
+
+      if (deltaH > 1 && typeof targetTbody.animate === "function") {
+        const anims = [];
+
+        siblingsBelow.forEach(sib => {
+          anims.push(sib.animate(
+            [
+              { transform: `translate3d(0, ${-deltaH}px, 0)` },
+              { transform: "translate3d(0, 0, 0)" }
+            ],
+            { duration: IOS_EXPAND_MS, easing: IOS_EASE }
+          ));
+        });
+
+        childRows.forEach(row => {
+          const offset = Math.max(0, row.getBoundingClientRect().bottom - parentBottom);
+          anims.push(row.animate(
+            [
+              { transform: `translate3d(0, ${-offset}px, 0)` },
+              { transform: "translate3d(0, 0, 0)" }
+            ],
+            { duration: IOS_EXPAND_MS, easing: IOS_EASE }
+          ));
+          anims.push(row.animate(
+            [
+              { opacity: 0 },
+              { opacity: 1 }
+            ],
+            { duration: Math.round(IOS_EXPAND_MS * 0.72), easing: "ease-out" }
+          ));
+        });
+
+        let cleaned = false;
+        const cleanup = () => {
+          if (cleaned) return;
+          cleaned = true;
+          if (activeAccordionCleanup === cleanup) activeAccordionCleanup = null;
+          anims.forEach(a => { try { a.cancel(); } catch (_) {} });
+        };
+
+        activeAccordionCleanup = cleanup;
+        if (anims.length > 0) anims[0].onfinish = cleanup;
+      }
+    } else {
+      // === COLLAPSE (GPU glide first, then commit display:none synchronously on finish) ===
+      currentState.collapsedGroups[groupKey] = true;
+      const beforeH = targetTbody.getBoundingClientRect().height;
+      const parentRect = parentRow ? parentRow.getBoundingClientRect() : null;
+      const deltaH = parentRect ? Math.max(0, beforeH - parentRect.height) : 0;
+
+      targetTbody.classList.add("is-collapsing");
+
+      if (deltaH > 1 && parentRect && typeof targetTbody.animate === "function") {
+        const siblingsBelow = getVisibleSiblingsBelow(targetTbody, deltaH);
+        const anims = [];
+
+        siblingsBelow.forEach(sib => {
+          anims.push(sib.animate(
+            [
+              { transform: "translate3d(0, 0, 0)" },
+              { transform: `translate3d(0, ${-deltaH}px, 0)` }
+            ],
+            { duration: IOS_COLLAPSE_MS, easing: IOS_EASE, fill: "forwards" }
+          ));
+        });
+
+        childRows.forEach(row => {
+          const offset = Math.max(0, row.getBoundingClientRect().bottom - parentRect.bottom);
+          anims.push(row.animate(
+            [
+              { transform: "translate3d(0, 0, 0)" },
+              { transform: `translate3d(0, ${-offset}px, 0)` }
+            ],
+            { duration: IOS_COLLAPSE_MS, easing: IOS_EASE, fill: "forwards" }
+          ));
+          anims.push(row.animate(
+            [
+              { opacity: 1 },
+              { opacity: 0 }
+            ],
+            { duration: Math.round(IOS_COLLAPSE_MS * 0.68), easing: "ease-out", fill: "forwards" }
+          ));
+        });
+
+        let finalized = false;
+        const finalizeCollapse = () => {
+          if (finalized) return;
+          finalized = true;
+          if (activeAccordionCleanup === finalizeCollapse) activeAccordionCleanup = null;
+          targetTbody.classList.remove("is-collapsing");
+          targetTbody.classList.add("is-collapsed");
+          anims.forEach(a => { try { a.cancel(); } catch (_) {} });
+        };
+
+        activeAccordionCleanup = finalizeCollapse;
+        if (anims.length > 0) anims[0].onfinish = finalizeCollapse;
+        else finalizeCollapse();
+      } else {
+        targetTbody.classList.remove("is-collapsing");
+        targetTbody.classList.add("is-collapsed");
+      }
     }
 
-    const isCurrentlyCollapsed = Boolean(currentState.collapsedGroups[groupKey]);
-    if (isCurrentlyCollapsed) {
-      delete currentState.collapsedGroups[groupKey];
-      tbody.classList.remove("is-collapsed", "is-collapsing");
-      tbody.classList.add("is-expanding");
-      tbody._animTimer = setTimeout(() => {
-        tbody.classList.remove("is-expanding");
-        tbody._animTimer = null;
-      }, 200);
-    } else {
-      currentState.collapsedGroups[groupKey] = true;
-      tbody.classList.remove("is-expanding");
-      tbody.classList.add("is-collapsing");
-      tbody._animTimer = setTimeout(() => {
-        tbody.classList.remove("is-collapsing");
-        tbody.classList.add("is-collapsed");
-        tbody._animTimer = null;
-      }, 120);
-    }
     syncToggleAllBtnLabel();
   }
 
   function toggleAllGroups() {
     if (lastVisibleMultiKeys.length === 0) return;
+    flushActiveAccordionAnim();
+
     const allCollapsed = lastVisibleMultiKeys.every(k => currentState.collapsedGroups[k]);
     const tbodies = document.querySelectorAll('tbody.customer-group[data-multi="1"]');
 
-    tbodies.forEach(tb => {
-      if (tb._animTimer) { clearTimeout(tb._animTimer); tb._animTimer = null; }
-      tb.classList.remove("is-expanding", "is-collapsing");
-    });
-
     if (allCollapsed) {
       lastVisibleMultiKeys.forEach(k => delete currentState.collapsedGroups[k]);
-      tbodies.forEach(tb => tb.classList.remove("is-collapsed"));
+      tbodies.forEach(tb => tb.classList.remove("is-collapsed", "is-collapsing"));
     } else {
       lastVisibleMultiKeys.forEach(k => { currentState.collapsedGroups[k] = true; });
-      tbodies.forEach(tb => tb.classList.add("is-collapsed"));
+      tbodies.forEach(tb => {
+        tb.classList.remove("is-collapsing");
+        tb.classList.add("is-collapsed");
+      });
     }
+
+    const tableEl = document.getElementById("recordsTable");
+    if (tableEl && typeof tableEl.animate === "function") {
+      tableEl.animate(
+        [
+          { opacity: 0.78, transform: `translate3d(0, ${allCollapsed ? -4 : 4}px, 0)` },
+          { opacity: 1, transform: "translate3d(0, 0, 0)" }
+        ],
+        { duration: 190, easing: IOS_EASE }
+      );
+    }
+
     syncToggleAllBtnLabel();
   }
 
@@ -2404,7 +2544,7 @@
     `).join("");
   }
 
-  /* ================= TABLE RENDERING (CLEAN GROUPING + ZERO-REFLOW ACCORDION) ================= */
+  /* ================= TABLE RENDERING ================= */
 
   function renderDynamicHeaders() {
     const visibleHeaders = currentState.sheetHeaders.filter(h =>
@@ -2606,6 +2746,8 @@
   }
 
   function renderTable() {
+    flushActiveAccordionAnim();
+
     const visibleHeaders = renderDynamicHeaders();
     const q = (document.getElementById("searchInput").value || "").trim().toLowerCase();
     const selectedStatuses = getMultiValues("status");
