@@ -1,7 +1,8 @@
 /**
- * webApp.gs - V6 Ultra-Fast & Full Batch-Save Edition
+ * webApp.gs - V7 Remark + No Importance + Customer-Level Remark Sync
  * - On-demand auditLogs (only fetched when includeLogs=1) for faster main dashboard loads
  * - Full batchSave supporting create, update, markNotified, confirmDone, directHide, requestDelete, approveDelete, rejectDelete, restoreRow
+ * - Syncs customer-level Remark across all rows sharing the same Name
  * - Configurable RED filter default cycles via OPTIONS_RED_FILTER ("FilterName:Days, ...")
  * - Auto-extracts Spreadsheet ID if a full URL is pasted in IT_Config
  */
@@ -225,6 +226,12 @@ function buildDropdownOptions_(config) {
 
 /* ================= Unified Batch Save Engine ================= */
 
+function getRemarkColIndex_(colMap) {
+  if (colMap["Remark"] !== undefined) return colMap["Remark"];
+  if (colMap["remark"] !== undefined) return colMap["remark"];
+  return undefined;
+}
+
 function handleBatchSave_(ss, sheetCode, operations, effectiveRole, actorEmail, actorLabel) {
   if (!Array.isArray(operations) || operations.length === 0) {
     return { ok: true, count: 0, message: "No changes to save." };
@@ -238,6 +245,8 @@ function handleBatchSave_(ss, sheetCode, operations, effectiveRole, actorEmail, 
   const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h || "").trim());
   const colMap = buildHeaderIndexMap_(headers);
   const idColIdx = findIdColumnIndex_(colMap);
+  const remarkColIdx = getRemarkColIndex_(colMap);
+  const nameColIdx = colMap["Name"];
 
   const allRows = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
   const idToIndex = {};
@@ -271,7 +280,8 @@ function handleBatchSave_(ss, sheetCode, operations, effectiveRole, actorEmail, 
 
       const rowArr = new Array(lastCol).fill("");
       rowArr[idColIdx] = newId;
-      if (colMap["Name"] !== undefined) rowArr[colMap["Name"]] = String(payload["Name"] || "").trim();
+      if (nameColIdx !== undefined) rowArr[nameColIdx] = String(payload["Name"] || "").trim();
+      if (remarkColIdx !== undefined) rowArr[remarkColIdx] = String(payload["Remark"] || "").trim();
       if (colMap["Filter / Service Name"] !== undefined) {
         rowArr[colMap["Filter / Service Name"]] = String(payload["Filter / Service Name"] || "").trim();
       }
@@ -289,7 +299,7 @@ function handleBatchSave_(ss, sheetCode, operations, effectiveRole, actorEmail, 
       newRowsToAppend.push({
         rowArr: rowArr,
         newId: newId,
-        custName: rowArr[colMap["Name"]] || "",
+        custName: nameColIdx !== undefined ? (rowArr[nameColIdx] || "") : "",
         lastChangedDate: lastChangedDate,
         cycleDays: cycleDays
       });
@@ -312,11 +322,14 @@ function handleBatchSave_(ss, sheetCode, operations, effectiveRole, actorEmail, 
       appliedCount++;
     } else if (type === "update") {
       const payload = op.payload || {};
-      const editable = ["Name", "Filter / Service Name", "Phone Number", "Machine usage", "Machine Usage", "Last Changed Date", "Change Cycle (Days)"];
+      const editable = ["Name", "Remark", "Filter / Service Name", "Phone Number", "Machine usage", "Machine Usage", "Last Changed Date", "Change Cycle (Days)"];
       const changed = [];
+      let remarkUpdatedVal = null;
+
       for (let f = 0; f < editable.length; f++) {
         const field = editable[f];
-        if (Object.prototype.hasOwnProperty.call(payload, field) && colMap[field] !== undefined) {
+        const targetCol = (field === "Remark") ? remarkColIdx : colMap[field];
+        if (Object.prototype.hasOwnProperty.call(payload, field) && targetCol !== undefined) {
           let val = payload[field];
           if (field === "Last Changed Date" && val) {
             const d = parseValidDate_(val);
@@ -325,11 +338,28 @@ function handleBatchSave_(ss, sheetCode, operations, effectiveRole, actorEmail, 
             val = Number(val);
           } else if (field === "Machine usage" || field === "Machine Usage") {
             val = (val === true || String(val).toUpperCase() === "TRUE");
+          } else if (field === "Remark") {
+            val = String(val || "").trim();
+            remarkUpdatedVal = val;
           }
-          rowArr[colMap[field]] = val;
+          rowArr[targetCol] = val;
           changed.push(`${field}=${String(val)}`);
         }
       }
+
+      // Sync customer-level Remark to all rows sharing the same customer Name
+      if (remarkUpdatedVal !== null && remarkColIdx !== undefined && nameColIdx !== undefined) {
+        const targetNameKey = String(rowArr[nameColIdx] || custName).trim().toLowerCase();
+        if (targetNameKey) {
+          for (let r = 0; r < allRows.length; r++) {
+            const otherNameKey = String(allRows[r][nameColIdx] || "").trim().toLowerCase();
+            if (otherNameKey === targetNameKey) {
+              allRows[r][remarkColIdx] = remarkUpdatedVal;
+            }
+          }
+        }
+      }
+
       formulaRows.add(rowNum);
       logsToAppend.push([nowDate, actorEmail, actorLabel, targetId, custName, "BATCH_UPDATE", "Batch Save", "", changed.join("; "), String(rowNum)]);
       appliedCount++;
@@ -417,7 +447,7 @@ function handleBatchSave_(ss, sheetCode, operations, effectiveRole, actorEmail, 
 
 function getCachedSheetRecords_(sheetCode, includeHidden) {
   const cache = CacheService.getScriptCache();
-  const cacheKey = `WF_V6_${sheetCode}_${includeHidden ? "ALL" : "ACTIVE"}`;
+  const cacheKey = `WF_V7_${sheetCode}_${includeHidden ? "ALL" : "ACTIVE"}`;
   const cachedStr = cache.get(cacheKey);
   if (cachedStr) {
     try {
@@ -439,8 +469,8 @@ function getCachedSheetRecords_(sheetCode, includeHidden) {
 function invalidateSheetCache_(sheetCode) {
   const cache = CacheService.getScriptCache();
   cache.removeAll([
-    `WF_V6_${sheetCode}_ALL`,
-    `WF_V6_${sheetCode}_ACTIVE`
+    `WF_V7_${sheetCode}_ALL`,
+    `WF_V7_${sheetCode}_ACTIVE`
   ]);
 }
 
@@ -502,9 +532,6 @@ function applyRowFormulasAndFallback_(sheet, rowNum, colMap, lastChangedDate, cy
   const cCycle = colLet("Change Cycle (Days)");
   const cNext = colLet("Next Change Date");
   const cNotifDate = colLet("Notification Date");
-  const cStatus = colLet("Status");
-  const cNotifStat = colLet("Notification Status");
-  const cImp = colLet("Importance");
 
   if (colMap["Next Change Date"] !== undefined && cLast && cCycle) {
     sheet.getRange(rowNum, colMap["Next Change Date"] + 1).setFormula(
@@ -517,11 +544,6 @@ function applyRowFormulasAndFallback_(sheet, rowNum, colMap, lastChangedDate, cy
   if (colMap["Status"] !== undefined && cName && cNotifDate && cNext) {
     sheet.getRange(rowNum, colMap["Status"] + 1).setFormula(
       `=IF(${cName}${rowNum}="","",IF(TODAY()>=${cNotifDate}${rowNum},IF(TODAY()<=${cNext}${rowNum},"Pending Notification","REPLACEMENT REQUIRED"),"Normal"))`
-    );
-  }
-  if (colMap["Importance"] !== undefined && cStatus && cNotifStat) {
-    sheet.getRange(rowNum, colMap["Importance"] + 1).setFormula(
-      `=IF(${cStatus}${rowNum}="REPLACEMENT REQUIRED",1,IF(AND(${cStatus}${rowNum}="Pending Notification",${cNotifStat}${rowNum}=FALSE),2,IF(AND(${cStatus}${rowNum}="Pending Notification",${cNotifStat}${rowNum}=TRUE),3,4)))`
     );
   }
 }
@@ -639,6 +661,7 @@ function readSheetRecords_(ss, sheetCode, includeHidden) {
 
   const displayHeaders = rawHeaders.map((h, idx) => {
     if (idx === idColIdx || !h || h === "第 1 列") return "ID";
+    if (h.toLowerCase() === "remark") return "Remark";
     return h;
   });
 
@@ -689,6 +712,7 @@ function readSheetRecords_(ss, sheetCode, includeHidden) {
 
     const notifVal = getVal_(r, colMap, ["Notification Status"]);
     const isNotified = (notifVal === true || String(notifVal).toUpperCase() === "TRUE");
+    const remarkVal = String(getVal_(r, colMap, ["Remark", "remark"]) || "").trim();
 
     const rawByHeader = {};
     for (let c = 0; c < displayHeaders.length; c++) {
@@ -704,6 +728,7 @@ function readSheetRecords_(ss, sheetCode, includeHidden) {
       id: r[idColIdx],
       rowNum: rowNum,
       name: name,
+      remark: remarkVal,
       filterOrPhone: String(getVal_(r, colMap, ["Filter / Service Name", "Phone Number"]) || ""),
       machineUsage: machineUsage,
       lastChangedDate: lastDateObj ? Utilities.formatDate(lastDateObj, tz, "yyyy-MM-dd") : "",
