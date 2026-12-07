@@ -29,6 +29,7 @@
       --info-bg: #e0f2fe;
       --info-text: #075985;
       --hidden-bg: #f1f5f9;
+      --group-parent-bg: #f8fafc;
       --dirty-bg: rgba(37, 99, 235, 0.06);
       --cell-dirty-bg: rgba(37, 99, 235, 0.14);
       --cell-dirty-border: #2563eb;
@@ -62,6 +63,7 @@
       --info-bg: rgba(14, 165, 233, 0.22);
       --info-text: #7dd3fc;
       --hidden-bg: #1e293b;
+      --group-parent-bg: #141e30;
       --dirty-bg: rgba(59, 130, 246, 0.10);
       --cell-dirty-bg: rgba(59, 130, 246, 0.24);
       --cell-dirty-border: #60a5fa;
@@ -94,6 +96,7 @@
         --info-bg: rgba(14, 165, 233, 0.22);
         --info-text: #7dd3fc;
         --hidden-bg: #1e293b;
+        --group-parent-bg: #141e30;
         --dirty-bg: rgba(59, 130, 246, 0.10);
         --cell-dirty-bg: rgba(59, 130, 246, 0.24);
         --cell-dirty-border: #60a5fa;
@@ -511,8 +514,7 @@
       vertical-align: middle;
       white-space: nowrap;
     }
-    th:nth-child(2), td:nth-child(2),
-    th:nth-child(3), td:nth-child(3) { text-align: left; }
+    th.col-left, td.col-left { text-align: left; }
     th:last-child, td:last-child { border-right: none; }
     th {
       position: sticky;
@@ -527,11 +529,82 @@
     }
     th:hover { background: var(--table-hover); }
     th .th-inner { display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: 100%; }
+    th.col-left .th-inner { justify-content: flex-start; }
     th .sort-ind { font-size: 10.5px; color: var(--primary); }
     th.no-sort { cursor: default; }
 
     tbody tr { transition: background-color 0.18s ease; }
     tbody tr:hover { filter: brightness(0.985); }
+    tbody.customer-group + tbody.customer-group tr:first-child td {
+      border-top: 2px solid var(--border);
+    }
+
+    tr.group-parent-row {
+      background: var(--group-parent-bg);
+      cursor: pointer;
+    }
+    tr.group-parent-row:hover {
+      background: var(--table-hover);
+      filter: none;
+    }
+    tr.group-child-row td {
+      font-size: clamp(11.8px, 0.8vw, 13px);
+    }
+
+    .group-name-wrap {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      text-align: left;
+      white-space: normal;
+      min-width: 160px;
+      max-width: 280px;
+    }
+    .group-toggle-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      padding: 0;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      font-size: 10px;
+      flex-shrink: 0;
+      transform: none !important;
+    }
+    .group-toggle-btn:hover {
+      color: var(--primary);
+      border-color: var(--primary);
+      background: var(--card);
+    }
+    .child-indent {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding-right: 4px;
+      color: var(--muted);
+      opacity: 0.65;
+      font-size: 13px;
+      user-select: none;
+    }
+    .remark-cell {
+      text-align: left;
+      white-space: normal;
+      min-width: 110px;
+      max-width: 220px;
+      word-break: break-word;
+    }
+    .status-summary-wrap {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
     tr.overdue { background: var(--danger-row); }
     tr.pending { background: var(--warn-row); }
     tr.hidden-row { opacity: 0.65; background: var(--hidden-bg); }
@@ -569,11 +642,11 @@
     .badge.neutral { background: var(--hidden-bg); color: var(--muted); }
     .badge.dirty { background: var(--primary); color: #fff; }
     .badge.group-pill {
-      margin-left: 6px;
       padding: 1px 7px;
       font-size: 10.5px;
       background: rgba(37, 99, 235, 0.12);
       color: var(--primary);
+      flex-shrink: 0;
     }
 
     .row-actions { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
@@ -769,6 +842,7 @@
         --info-bg: #e0f2fe !important;
         --info-text: #075985 !important;
         --hidden-bg: #f8fafc !important;
+        --group-parent-bg: #f8fafc !important;
         --shadow: none !important;
       }
 
@@ -796,6 +870,7 @@
       .welcome-overlay,
       .modal-backdrop,
       .combo-menu,
+      .group-toggle-btn,
       #approvalCard,
       #authGateView,
       #auditPageView {
@@ -833,6 +908,15 @@
         border: 1px solid #cbd5e1 !important;
       }
 
+      tbody.customer-group {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      tbody.customer-group + tbody.customer-group tr:first-child td {
+        border-top: 1.8px solid #94a3b8 !important;
+      }
+
       th {
         position: static !important;
         background: #f1f5f9 !important;
@@ -842,7 +926,7 @@
       }
 
       td {
-        padding: 6px 8px !important;
+        padding: 5px 8px !important;
         font-size: 10.5px !important;
         white-space: normal !important;
       }
@@ -965,7 +1049,7 @@
           <thead>
             <tr>
               <th class="no-sort">ID</th>
-              <th class="no-sort">Customer</th>
+              <th class="no-sort col-left">Customer</th>
               <th class="no-sort">Status</th>
               <th class="no-sort">Overdue</th>
               <th class="no-sort">Decision</th>
@@ -979,10 +1063,11 @@
     <div class="card">
       <div class="controls-bar">
         <div class="controls-left">
-          <input type="text" id="searchInput" placeholder="Search customer, ID, or details..." oninput="renderTable()" />
+          <input type="text" id="searchInput" placeholder="Search customer, remark, ID, or details..." oninput="renderTable()" />
           <div class="multi-select" id="statusMultiSelect"></div>
           <div class="multi-select" id="notifMultiSelect"></div>
           <div class="multi-select" id="usageMultiSelect" style="display:none;"></div>
+          <button id="toggleAllGroupsBtn" style="display:none;" onclick="toggleAllGroups()">Collapse All</button>
           <button onclick="resetSortAndFilters()" title="Reset Sort & Filters">Reset</button>
         </div>
         <div class="controls-right">
@@ -992,9 +1077,8 @@
       </div>
 
       <div class="table-wrap">
-        <table>
+        <table id="recordsTable">
           <thead id="dynamicThead"></thead>
-          <tbody id="recordsTbody"></tbody>
         </table>
       </div>
     </div>
@@ -1021,11 +1105,11 @@
           <thead>
             <tr>
               <th class="no-sort">Time</th>
-              <th class="no-sort">Actor</th>
+              <th class="no-sort col-left">Actor</th>
               <th class="no-sort">ID</th>
-              <th class="no-sort">Customer</th>
+              <th class="no-sort col-left">Customer</th>
               <th class="no-sort">Action</th>
-              <th class="no-sort">Reason</th>
+              <th class="no-sort col-left">Reason</th>
             </tr>
           </thead>
           <tbody id="auditPageTbody"></tbody>
@@ -1050,7 +1134,7 @@
       <h3>Select Status to Print</h3>
       <button class="icon-only" onclick="closePrintModal()">✕</button>
     </div>
-    <p style="margin:0 0 12px 0;font-size:13px;color:var(--muted);">Choose which status groups to include in landscape print (ordered top-to-bottom as checked):</p>
+    <p style="margin:0 0 12px 0;font-size:13px;color:var(--muted);">Choose which status groups to include in landscape print (grouped &amp; ordered by Customer No.):</p>
     <div id="printChecklistHost" style="border:1px solid var(--border);border-radius:10px;padding:6px;"></div>
     <div style="display:flex;justify-content:center;gap:12px;margin-top:18px;">
       <button onclick="closePrintModal()">Cancel</button>
@@ -1071,6 +1155,11 @@
     <div class="field">
       <label>Name *</label>
       <input type="text" id="fName" placeholder="Enter customer name" required />
+    </div>
+
+    <div class="field">
+      <label>Remark (Customer)</label>
+      <input type="text" id="fRemark" placeholder="Optional customer remark (applies to all filters of this customer)" />
     </div>
 
     <div id="fRedBindSection" style="display:none;">
@@ -1114,7 +1203,7 @@
   const STORAGE_KEY = "wf_zt_email";
   const VIEW_AS_KEY = "wf_view_as";
   const THEME_KEY = "wf_theme_mode";
-  const CLIENT_CACHE_PREFIX = "wf_snap_v6_";
+  const CLIENT_CACHE_PREFIX = "wf_snap_v7_";
   const SESSION_USER_LABEL_PREFIX = "wf_user_label_v1_";
 
   const CHEVRON_SVG = `<svg class="combo-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>`;
@@ -1131,10 +1220,10 @@
   /* ================= SINGLE SOURCE OF TRUTH: OPTIONS & CONFIG ================= */
 
   const STATUS_OPTIONS = [
-    { value: "REPLACEMENT REQUIRED", label: "Replacement Required (Red)", short: "Replacement", printOrder: 1 },
-    { value: "Pending Notification", label: "Pending Notification (Yellow)", short: "Pending", printOrder: 2 },
-    { value: "Normal", label: "Normal (White)", short: "Normal", printOrder: 3 },
-    { value: "Archived", label: "Archived / Deleted", short: "Archived", printOrder: 4 }
+    { value: "REPLACEMENT REQUIRED", label: "Replacement Required (Red)", short: "Replacement" },
+    { value: "Pending Notification", label: "Pending Notification (Yellow)", short: "Pending" },
+    { value: "Normal", label: "Normal (White)", short: "Normal" },
+    { value: "Archived", label: "Archived / Deleted", short: "Archived" }
   ];
 
   const MULTI_CONFIGS = {
@@ -1182,7 +1271,7 @@
     { value: "RESTORE", label: "RESTORE" }
   ];
 
-  const PRINT_STATUS_ORDER = Object.fromEntries(STATUS_OPTIONS.map(o => [o.value, o.printOrder]));
+  const LEFT_ALIGN_HEADERS = new Set(["Name", "Remark", "Filter / Service Name", "Phone Number"]);
   const SHEET_NAME_MAP = { "RED": "RED: Water Filter Service", "GREEN": "GREEN: Itsaso Filter" };
 
   let islandTimer = null;
@@ -1191,6 +1280,7 @@
   let printActiveMode = false;
   let savedStatusesBeforePrint = null;
   let savedSortBeforePrint = null;
+  let lastVisibleMultiKeys = [];
 
   let currentState = {
     email: "",
@@ -1223,6 +1313,7 @@
     },
     sortCol: "id",
     sortDir: "asc",
+    collapsedGroups: {}, // Empty by default = all multi-filter customers expanded by default
     pendingOps: {}
   };
 
@@ -1777,10 +1868,8 @@
   async function initApp() {
     applyTheme(localStorage.getItem(THEME_KEY) || "auto");
 
-    // Mount all reusable multi-check controls once
     Object.keys(MULTI_CONFIGS).forEach(mountMultiFilter);
 
-    // Mount all reusable static/toolbar dropdowns once
     const savedViewAs = localStorage.getItem(VIEW_AS_KEY) || "";
     mountDropdown("sheetSelectHost", { id: "sheetSelect", value: "", source: "sheet", editable: false, compact: true, onChange: "onSheetChange" });
     mountDropdown("viewAsSelectHost", { id: "viewAsSelect", value: savedViewAs, source: "viewAs", editable: false, compact: true, onChange: "onViewAsChange" });
@@ -1914,7 +2003,7 @@
     currentState.activeSheet = data.activeSheet;
     currentState.sheetHeaders = (data.sheetHeaders && data.sheetHeaders.length > 0)
       ? data.sheetHeaders
-      : ["ID", "Name", "Filter / Service Name", "Machine Usage", "Last Changed Date", "Change Cycle (Days)", "Next Change Date", "Notification Date", "Status", "Notification Status", "Importance"];
+      : ["ID", "Name", "Remark", "Filter / Service Name", "Machine Usage", "Last Changed Date", "Change Cycle (Days)", "Next Change Date", "Notification Date", "Status", "Notification Status"];
     if (data.auditLogs && data.auditLogs.length > 0) currentState.auditLogs = data.auditLogs;
     if (data.dropdownOptions) {
       currentState.dropdownOptions = Object.assign({
@@ -1929,7 +2018,8 @@
       if (r.isHidden || r.status === "Archived") rank = 4;
       else if (r.status === "REPLACEMENT REQUIRED") rank = 1;
       else if (r.status === "Pending Notification") rank = 2;
-      return Object.assign({}, r, { statusRank: rank });
+      const remarkText = String(r.remark ?? (r.cells && (r.cells["Remark"] || r.cells["remark"])) ?? "").trim();
+      return Object.assign({}, r, { remark: remarkText, statusRank: rank });
     });
 
     if (currentState.email && currentState.roleDisplayName) {
@@ -1948,7 +2038,6 @@
       ? "Cached"
       : `Synced ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
 
-    // Refresh unified toolbar dropdowns with latest allowedSheets & roleLabels
     mountDropdown("sheetSelectHost", {
       id: "sheetSelect",
       value: data.activeSheet,
@@ -2080,6 +2169,7 @@
     ["status", "notif", "usage"].forEach(k => setMultiValues(k, MULTI_CONFIGS[k].options.map(o => o.value)));
     currentState.sortCol = "id";
     currentState.sortDir = "asc";
+    currentState.collapsedGroups = {};
     renderTable();
   }
 
@@ -2089,6 +2179,26 @@
     } else {
       currentState.sortCol = col;
       currentState.sortDir = "asc";
+    }
+    renderTable();
+  }
+
+  function toggleCustomerGroup(groupKey) {
+    if (currentState.collapsedGroups[groupKey]) {
+      delete currentState.collapsedGroups[groupKey];
+    } else {
+      currentState.collapsedGroups[groupKey] = true;
+    }
+    renderTable();
+  }
+
+  function toggleAllGroups() {
+    if (lastVisibleMultiKeys.length === 0) return;
+    const allCollapsed = lastVisibleMultiKeys.every(k => currentState.collapsedGroups[k]);
+    if (allCollapsed) {
+      lastVisibleMultiKeys.forEach(k => delete currentState.collapsedGroups[k]);
+    } else {
+      lastVisibleMultiKeys.forEach(k => { currentState.collapsedGroups[k] = true; });
     }
     renderTable();
   }
@@ -2169,7 +2279,7 @@
     document.getElementById("approvalTbody").innerHTML = pendingItems.map(r => `
       <tr>
         <td>${esc(r.id)}</td>
-        <td style="text-align:left;"><b>${esc(r.name)}</b></td>
+        <td class="col-left"><b>${esc(r.name)}</b></td>
         <td>${esc(r.status)}</td>
         <td>${r.overdueDays > 0 ? r.overdueDays + "d" : "-"}</td>
         <td>
@@ -2182,13 +2292,16 @@
     `).join("");
   }
 
-  /* ================= TABLE RENDERING ================= */
+  /* ================= TABLE RENDERING (CUSTOMER GROUPING + EXPAND/COLLAPSE) ================= */
 
   function renderDynamicHeaders() {
-    const visibleHeaders = currentState.sheetHeaders.filter(h => h !== "Approval Status");
+    const visibleHeaders = currentState.sheetHeaders.filter(h =>
+      h !== "Approval Status" && h.toLowerCase() !== "importance"
+    );
     const headerSortMap = {
       "ID": "id",
       "Name": "name",
+      "Remark": "remark",
       "Filter / Service Name": "filterOrPhone",
       "Phone Number": "filterOrPhone",
       "Machine Usage": "machineUsage",
@@ -2198,14 +2311,14 @@
       "Next Change Date": "nextChangeDate",
       "Notification Date": "notificationDate",
       "Status": "statusRank",
-      "Notification Status": "notified",
-      "Importance": "importance"
+      "Notification Status": "notified"
     };
 
     const ths = visibleHeaders.map(h => {
       const sk = headerSortMap[h] || `cell:${h}`;
       const ind = (currentState.sortCol === sk) ? (currentState.sortDir === "asc" ? "▲" : "▼") : "";
-      return `<th onclick="toggleSort('${esc(sk)}')"><span class="th-inner">${esc(h)} <span class="sort-ind">${ind}</span></span></th>`;
+      const leftCls = LEFT_ALIGN_HEADERS.has(h) ? ` class="col-left"` : "";
+      return `<th${leftCls} onclick="toggleSort('${esc(sk)}')"><span class="th-inner">${esc(h)} <span class="sort-ind">${ind}</span></span></th>`;
     });
 
     ths.push(`<th class="no-sort">Actions</th>`);
@@ -2213,7 +2326,7 @@
     return visibleHeaders;
   }
 
-  function renderCellContent(rec, headerName) {
+  function renderCellContent(rec, headerName, opts = {}) {
     const cells = rec.cells || {};
     const diffs = rec._cellDiffs || {};
     const val = cells[headerName];
@@ -2222,12 +2335,21 @@
       diffs[diffKey] ? `${htmlContent}<span class="diff-old">${esc(diffs[diffKey].oldVal)}</span>` : htmlContent;
 
     if (headerName === "ID") {
+      if (opts.isChild) {
+        return rec._staged ? `<span class="badge dirty">Unsaved</span>` : "";
+      }
       return `<b>${esc(rec.id)}</b>${rec._staged ? ` <span class="badge dirty">Unsaved</span>` : ""}`;
     }
     if (headerName === "Name") {
-      const cnt = rec._visibleGroupCount || 1;
-      const pill = cnt > 1 ? `<span class="badge group-pill">${cnt} filters</span>` : "";
-      return wrapDiff(`<div style="text-align:left;white-space:normal;min-width:140px;max-width:260px;"><b>${esc(rec.name)}</b>${pill}</div>`, "Name");
+      if (opts.isChild) {
+        return `<div class="child-indent" title="${esc(rec.name)}">↳</div>`;
+      }
+      return wrapDiff(`<div style="text-align:left;white-space:normal;min-width:140px;max-width:260px;"><b>${esc(rec.name)}</b></div>`, "Name");
+    }
+    if (headerName === "Remark") {
+      if (opts.isChild) return "";
+      const rText = rec.remark || "";
+      return wrapDiff(`<div class="remark-cell">${rText ? esc(rText) : `<span style="color:var(--muted);opacity:0.45;">—</span>`}</div>`, "Remark");
     }
     if (headerName === "Filter / Service Name" || headerName === "Phone Number") {
       return wrapDiff(`<div style="text-align:left;white-space:normal;min-width:130px;max-width:240px;">${esc(rec.filterOrPhone)}</div>`, headerName);
@@ -2252,11 +2374,127 @@
     return esc(val ?? "");
   }
 
-  function isCellDirty(rec, headerName) {
+  function isCellDirty(rec, headerName, opts = {}) {
     if (!rec._staged) return false;
+    if (opts.isChild && (headerName === "ID" || headerName === "Name" || headerName === "Remark")) return false;
     if (rec._staged.type === "create") return true;
     const diffs = rec._cellDiffs || {};
     return Boolean(headerName === "Machine usage" ? diffs["Machine Usage"] : diffs[headerName]);
+  }
+
+  function buildRowActionsHtml(r, canApproveOrRestore, canRequestDelete) {
+    let actions = "";
+    if (r._staged) {
+      actions += `<button class="icon-only" onclick="unstageOperation('${esc(r._opKey)}')" title="Undo Unsaved Change">${ICONS.restore}</button>`;
+    } else {
+      if (!r.isHidden && !r.notified) {
+        actions += `<button class="info icon-only" onclick="stageOperation('${esc(r._opKey)}', { id: '${esc(r.id)}', type: 'markNotified' })" title="Mark as Notified">${ICONS.bell}</button>`;
+      }
+      actions += `<button class="success icon-only" onclick="stageOperation('${esc(r._opKey)}', { id: '${esc(r.id)}', type: 'confirmDone' })" title="Confirm Done (Next Cycle)">${ICONS.check}</button>`;
+      actions += `<button class="icon-only" onclick="openEditById('${esc(r.id)}')" title="Edit Record">${ICONS.edit}</button>`;
+
+      if (!r.isHidden) {
+        actions += `<button class="danger icon-only" onclick="promptStageAction('${esc(r._opKey)}', '${esc(r.id)}', 'directHide', 'Delete reason:')" title="Delete">${ICONS.trash}</button>`;
+        if (canRequestDelete) {
+          actions += `<button class="icon-only" onclick="promptStageAction('${esc(r._opKey)}', '${esc(r.id)}', 'requestDelete', 'Request deletion approval reason:')" title="Request Delete">${ICONS.flag}</button>`;
+        }
+      } else if (canApproveOrRestore) {
+        actions += `<button class="primary icon-only" onclick="stageOperation('${esc(r._opKey)}', { id: '${esc(r.id)}', type: 'restoreRow' })" title="Restore Record">${ICONS.restore}</button>`;
+      }
+    }
+    return actions;
+  }
+
+  function renderGroupSummaryBadges(items) {
+    let red = 0, warn = 0, ok = 0, arch = 0;
+    items.forEach(it => {
+      if (it.isHidden || it.status === "Archived") arch++;
+      else if (it.status === "REPLACEMENT REQUIRED") red++;
+      else if (it.status === "Pending Notification") warn++;
+      else ok++;
+    });
+    const parts = [];
+    if (red > 0) parts.push(`<span class="badge danger">${red} Overdue</span>`);
+    if (warn > 0) parts.push(`<span class="badge warn">${warn} Pending</span>`);
+    if (ok > 0) parts.push(`<span class="badge ok">${ok} Normal</span>`);
+    if (arch > 0) parts.push(`<span class="badge neutral">${arch} Archived</span>`);
+    return `<div class="status-summary-wrap">${parts.join("")}</div>`;
+  }
+
+  function renderParentGroupRow(group, visibleHeaders, isCollapsed) {
+    const firstExisting = group.items.find(it => !(it._staged && it._staged.type === "create"));
+    const stagedRemarkItem = group.items.find(it => it._cellDiffs && it._cellDiffs["Remark"]);
+    const remarkDiff = stagedRemarkItem ? stagedRemarkItem._cellDiffs["Remark"] : null;
+    const arrow = isCollapsed ? "▶" : "▼";
+    const usageAllTrue = group.items.every(it => it.machineUsage);
+    const usageAllFalse = group.items.every(it => !it.machineUsage);
+    const dash = `<span style="color:var(--muted);opacity:0.45;">—</span>`;
+
+    const tds = visibleHeaders.map(h => {
+      const leftCls = LEFT_ALIGN_HEADERS.has(h) ? "col-left" : "";
+      const dirtyCls = (h === "Remark" && remarkDiff) ? "cell-changed" : "";
+      const tdCls = [leftCls, dirtyCls].filter(Boolean).join(" ");
+      const clsAttr = tdCls ? ` class="${tdCls}"` : "";
+
+      if (h === "ID") {
+        return `<td${clsAttr}><b>${esc(group.displayNo)}</b></td>`;
+      }
+      if (h === "Name") {
+        return `<td${clsAttr}>
+          <div class="group-name-wrap">
+            <button type="button" class="group-toggle-btn" aria-label="Toggle filters" onclick="event.stopPropagation(); toggleCustomerGroup('${esc(group.key)}')">${arrow}</button>
+            <b>${esc(group.name)}</b>
+            <span class="badge group-pill">${group.items.length} filters</span>
+          </div>
+        </td>`;
+      }
+      if (h === "Remark") {
+        const inner = group.remark
+          ? `<div class="remark-cell">${esc(group.remark)}</div>`
+          : `<div class="remark-cell">${dash}</div>`;
+        const withDiff = remarkDiff ? `${inner}<span class="diff-old">${esc(remarkDiff.oldVal)}</span>` : inner;
+        return `<td${clsAttr}>${withDiff}</td>`;
+      }
+      if (h === "Filter / Service Name") {
+        return `<td${clsAttr}><span style="color:var(--muted);font-size:12px;">${group.items.length} filters</span></td>`;
+      }
+      if (h === "Machine Usage" || h === "Machine usage") {
+        if (usageAllTrue) return `<td${clsAttr}><span class="badge ok">TRUE</span></td>`;
+        if (usageAllFalse) return `<td${clsAttr}><span class="badge neutral">FALSE</span></td>`;
+        return `<td${clsAttr}><span class="badge warn">Mixed</span></td>`;
+      }
+      if (h === "Status") {
+        return `<td${clsAttr}>${renderGroupSummaryBadges(group.items)}</td>`;
+      }
+      return `<td${clsAttr}>${dash}</td>`;
+    });
+
+    const parentActions = firstExisting
+      ? `<button class="icon-only" onclick="event.stopPropagation(); openEditById('${esc(firstExisting.id)}')" title="Edit Customer / Add Filter">${ICONS.edit}</button>`
+      : "";
+    tds.push(`<td><div class="row-actions">${parentActions}</div></td>`);
+
+    return `<tr class="group-parent-row" onclick="toggleCustomerGroup('${esc(group.key)}')">${tds.join("")}</tr>`;
+  }
+
+  function renderRecordRow(r, visibleHeaders, canApproveOrRestore, canRequestDelete, isChild = false) {
+    const trClasses = [];
+    if (isChild) trClasses.push("group-child-row");
+    if (r._staged) trClasses.push("dirty-row");
+    if (r.isHidden) trClasses.push("hidden-row");
+    else if (r.status === "REPLACEMENT REQUIRED") trClasses.push("overdue");
+    else if (r.status === "Pending Notification") trClasses.push("pending");
+
+    const actions = buildRowActionsHtml(r, canApproveOrRestore, canRequestDelete);
+    const rowCells = visibleHeaders.map(h => {
+      const classes = [];
+      if (LEFT_ALIGN_HEADERS.has(h)) classes.push("col-left");
+      if (isCellDirty(r, h, { isChild })) classes.push("cell-changed");
+      const clsAttr = classes.length ? ` class="${classes.join(" ")}"` : "";
+      return `<td${clsAttr}>${renderCellContent(r, h, { isChild })}</td>`;
+    });
+    rowCells.push(`<td><div class="row-actions">${actions}</div></td>`);
+    return `<tr class="${trClasses.join(" ")}">${rowCells.join("")}</tr>`;
   }
 
   function renderTable() {
@@ -2275,12 +2513,14 @@
       .map((op, idx) => {
         const extra = isRed ? (op.payload["Filter / Service Name"] || "") : (op.payload["Phone Number"] || "");
         const cyc = op.payload["Change Cycle (Days)"] || getPresetDefaultCycle();
+        const rmk = op.payload["Remark"] || "";
         return {
           _opKey: op.key,
           _staged: op,
           _cellDiffs: {},
           id: `NEW-${idx + 1}`,
           name: op.payload["Name"] || "",
+          remark: rmk,
           filterOrPhone: extra,
           machineUsage: op.payload["Machine usage"] !== false,
           lastChangedDate: op.payload["Last Changed Date"] || "",
@@ -2296,6 +2536,7 @@
           cells: {
             "ID": `NEW-${idx + 1}`,
             "Name": op.payload["Name"] || "",
+            "Remark": rmk,
             "Filter / Service Name": extra,
             "Phone Number": op.payload["Phone Number"] || "",
             "Machine Usage": op.payload["Machine usage"] !== false,
@@ -2307,13 +2548,36 @@
         };
       });
 
+    // Track staged customer-level remark edits so all sibling rows reflect them immediately
+    const stagedRemarkByCustomer = {};
+    Object.values(currentState.pendingOps).forEach(op => {
+      if (op.type === "update" && op.payload && Object.prototype.hasOwnProperty.call(op.payload, "Remark")) {
+        const orig = currentState.records.find(x => String(x.id) === String(op.id));
+        const key = String(op.payload["Name"] || (orig && orig.name) || "").trim().toLowerCase();
+        if (key && orig && String(op.payload["Remark"] || "").trim() !== String(orig.remark || "").trim()) {
+          stagedRemarkByCustomer[key] = { oldVal: orig.remark || "", newVal: String(op.payload["Remark"] || "").trim() };
+        }
+      }
+    });
+
     const mergedExisting = currentState.records.map(r => {
       const opKey = `row_${r.id}`;
       const op = currentState.pendingOps[opKey];
-      if (!op) return Object.assign({}, r, { _opKey: opKey, _cellDiffs: {} });
+      const nameKey = String(r.name || "").trim().toLowerCase();
+      const inheritedRemark = stagedRemarkByCustomer[nameKey];
+
+      if (!op && !inheritedRemark) return Object.assign({}, r, { _opKey: opKey, _cellDiffs: {} });
 
       const diffs = {};
-      const copy = Object.assign({}, r, { _opKey: opKey, _staged: op, _cellDiffs: diffs, cells: Object.assign({}, r.cells) });
+      const copy = Object.assign({}, r, { _opKey: opKey, _staged: op || null, _cellDiffs: diffs, cells: Object.assign({}, r.cells) });
+
+      if (inheritedRemark) {
+        copy.remark = inheritedRemark.newVal;
+        copy.cells["Remark"] = inheritedRemark.newVal;
+        diffs["Remark"] = inheritedRemark;
+      }
+
+      if (!op) return copy;
 
       if (op.type === "markNotified") {
         diffs["Notification Status"] = { oldVal: r.notified ? "TRUE" : "FALSE", newVal: "TRUE" };
@@ -2329,6 +2593,7 @@
           }
         };
         applyFieldDiff("Name", "name", r.name, p["Name"]);
+        applyFieldDiff("Remark", "remark", r.remark, p["Remark"]);
         applyFieldDiff("Filter / Service Name", "filterOrPhone", r.filterOrPhone, p["Filter / Service Name"]);
         applyFieldDiff("Phone Number", "filterOrPhone", r.filterOrPhone, p["Phone Number"]);
         applyFieldDiff("Last Changed Date", "lastChangedDate", r.lastChangedDate, p["Last Changed Date"]);
@@ -2362,7 +2627,20 @@
 
     const combined = stagedCreates.concat(mergedExisting);
 
-    let filtered = combined.filter(r => {
+    // Precompute each customer's primary No (minimum numeric ID across all non-hidden records)
+    const customerPrimaryId = {};
+    for (const item of combined) {
+      const k = String(item.name || "").trim().toLowerCase();
+      if (!k) continue;
+      const numId = Number(item.id);
+      if (!isNaN(numId)) {
+        if (customerPrimaryId[k] === undefined || numId < customerPrimaryId[k]) {
+          customerPrimaryId[k] = numId;
+        }
+      }
+    }
+
+    const filtered = combined.filter(r => {
       const rowStatus = r.isHidden ? "Archived" : r.status;
       if (!selectedStatuses.includes(rowStatus)) return false;
       if (!selectedNotifs.includes(r.notified ? "TRUE" : "FALSE")) return false;
@@ -2370,91 +2648,120 @@
       if (!q) return true;
       return String(r.id).toLowerCase().includes(q)
         || String(r.name).toLowerCase().includes(q)
+        || String(r.remark || "").toLowerCase().includes(q)
         || String(r.filterOrPhone).toLowerCase().includes(q);
     });
 
-    const visibleNameCounts = {};
-    const visibleNameMinId = {};
+    // Build customer groups
+    const groupMap = new Map();
     for (const item of filtered) {
-      if (item.isHidden) continue;
-      const key = String(item.name || "").trim().toLowerCase();
-      if (!key) continue;
-      visibleNameCounts[key] = (visibleNameCounts[key] || 0) + 1;
-      const numId = Number(item.id);
-      const sortId = !isNaN(numId) ? numId : Number.MAX_SAFE_INTEGER;
-      if (visibleNameMinId[key] === undefined || sortId < visibleNameMinId[key]) visibleNameMinId[key] = sortId;
-    }
-    for (const item of filtered) {
-      const key = String(item.name || "").trim().toLowerCase();
-      item._visibleGroupCount = item.isHidden ? 1 : (visibleNameCounts[key] || 1);
-      item._visibleGroupMinId = item.isHidden ? Number.MAX_SAFE_INTEGER : (visibleNameMinId[key] ?? Number.MAX_SAFE_INTEGER);
+      const key = String(item.name || "").trim().toLowerCase() || `__row_${item.id}`;
+      if (!groupMap.has(key)) {
+        groupMap.set(key, {
+          key,
+          name: item.name,
+          remark: item.remark || "",
+          items: [],
+          hasStagedCreate: false,
+          minId: customerPrimaryId[key] !== undefined ? customerPrimaryId[key] : Number.MAX_SAFE_INTEGER,
+          displayNo: customerPrimaryId[key] !== undefined ? String(customerPrimaryId[key]) : String(item.id)
+        });
+      }
+      const g = groupMap.get(key);
+      g.items.push(item);
+      if (!g.remark && item.remark) g.remark = item.remark;
+      if (item._staged && item._staged.type === "create") g.hasStagedCreate = true;
     }
 
+    const groups = Array.from(groupMap.values());
     const col = currentState.sortCol;
     const dir = currentState.sortDir === "asc" ? 1 : -1;
-    filtered.sort((a, b) => {
-      if (printActiveMode) {
-        const pa = PRINT_STATUS_ORDER[a.isHidden ? "Archived" : a.status] ?? 99;
-        const pb = PRINT_STATUS_ORDER[b.isHidden ? "Archived" : b.status] ?? 99;
-        return pa !== pb ? pa - pb : Number(a.id || 0) - Number(b.id || 0);
-      }
-      if (a._staged && a._staged.type === "create") return -1;
-      if (b._staged && b._staged.type === "create") return 1;
 
-      if (col === "id" && dir === 1) {
-        if (a._visibleGroupMinId !== b._visibleGroupMinId) return a._visibleGroupMinId - b._visibleGroupMinId;
-        const nA = String(a.name || "").trim().toLowerCase();
-        const nB = String(b.name || "").trim().toLowerCase();
-        if (nA !== nB) return nA.localeCompare(nB);
-        return Number(a.id || 0) - Number(b.id || 0);
-      }
-
-      let va = col.startsWith("cell:") ? ((a.cells && a.cells[col.slice(5)]) ?? "") : a[col];
-      let vb = col.startsWith("cell:") ? ((b.cells && b.cells[col.slice(5)]) ?? "") : b[col];
-
-      if (["id", "cycleDays", "statusRank", "importance"].includes(col)) {
-        va = Number(va || 0); vb = Number(vb || 0);
-        return va !== vb ? (va - vb) * dir : Number(a.id || 0) - Number(b.id || 0);
-      }
-      if (col === "machineUsage" || col === "notified") {
-        return ((va ? 1 : 0) - (vb ? 1 : 0)) * dir;
-      }
-      return String(va || "").localeCompare(String(vb || ""), undefined, { numeric: true, sensitivity: "base" }) * dir;
+    // Sort child items inside each customer group
+    groups.forEach(g => {
+      g.items.sort((a, b) => {
+        if (printActiveMode || col === "id") {
+          const na = Number(a.id), nb = Number(b.id);
+          if (!isNaN(na) && !isNaN(nb)) return na - nb;
+          return String(a.id).localeCompare(String(b.id));
+        }
+        return compareRecords(a, b, col, dir);
+      });
     });
 
-    document.getElementById("rowCountLabel").textContent = `Showing ${filtered.length} of ${combined.length} records`;
-
-    document.getElementById("recordsTbody").innerHTML = filtered.map(r => {
-      const trClasses = [];
-      if (r._staged) trClasses.push("dirty-row");
-      if (r.isHidden) trClasses.push("hidden-row");
-      else if (r.status === "REPLACEMENT REQUIRED") trClasses.push("overdue");
-      else if (r.status === "Pending Notification") trClasses.push("pending");
-
-      let actions = "";
-      if (r._staged) {
-        actions += `<button class="icon-only" onclick="unstageOperation('${esc(r._opKey)}')" title="Undo Unsaved Change">${ICONS.restore}</button>`;
-      } else {
-        if (!r.isHidden && !r.notified) {
-          actions += `<button class="info icon-only" onclick="stageOperation('${esc(r._opKey)}', { id: '${esc(r.id)}', type: 'markNotified' })" title="Mark as Notified">${ICONS.bell}</button>`;
-        }
-        actions += `<button class="success icon-only" onclick="stageOperation('${esc(r._opKey)}', { id: '${esc(r.id)}', type: 'confirmDone' })" title="Confirm Done (Next Cycle)">${ICONS.check}</button>`;
-        actions += `<button class="icon-only" onclick="openEditById('${esc(r.id)}')" title="Edit Record">${ICONS.edit}</button>`;
-
-        if (!r.isHidden) {
-          actions += `<button class="danger icon-only" onclick="promptStageAction('${esc(r._opKey)}', '${esc(r.id)}', 'directHide', 'Delete reason:')" title="Delete">${ICONS.trash}</button>`;
-          if (canRequestDelete) {
-            actions += `<button class="icon-only" onclick="promptStageAction('${esc(r._opKey)}', '${esc(r.id)}', 'requestDelete', 'Request deletion approval reason:')" title="Request Delete">${ICONS.flag}</button>`;
-          }
-        } else if (canApproveOrRestore) {
-          actions += `<button class="primary icon-only" onclick="stageOperation('${esc(r._opKey)}', { id: '${esc(r.id)}', type: 'restoreRow' })" title="Restore Record">${ICONS.restore}</button>`;
-        }
+    // Sort customer groups
+    groups.sort((a, b) => {
+      if (printActiveMode) {
+        if (a.minId !== b.minId) return a.minId - b.minId;
+        return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
       }
+      if (a.hasStagedCreate && !b.hasStagedCreate) return -1;
+      if (!a.hasStagedCreate && b.hasStagedCreate) return 1;
 
-      const rowCells = visibleHeaders.map(h => `<td${isCellDirty(r, h) ? ` class="cell-changed"` : ""}>${renderCellContent(r, h)}</td>`);
-      rowCells.push(`<td><div class="row-actions">${actions}</div></td>`);
-      return `<tr class="${trClasses.join(" ")}">${rowCells.join("")}</tr>`;
-    }).join("");
+      if (col === "id") {
+        if (a.minId !== b.minId) return (a.minId - b.minId) * dir;
+        return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }) * dir;
+      }
+      if (col === "name") {
+        return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }) * dir;
+      }
+      if (col === "remark") {
+        return String(a.remark || "").localeCompare(String(b.remark || ""), undefined, { numeric: true, sensitivity: "base" }) * dir;
+      }
+      if (col === "statusRank") {
+        const ra = Math.min(...a.items.map(x => Number(x.statusRank || 99)));
+        const rb = Math.min(...b.items.map(x => Number(x.statusRank || 99)));
+        return ra !== rb ? (ra - rb) * dir : (a.minId - b.minId);
+      }
+      return compareRecords(a.items[0], b.items[0], col, dir);
+    });
+
+    lastVisibleMultiKeys = groups.filter(g => g.items.length > 1).map(g => g.key);
+    const toggleBtn = document.getElementById("toggleAllGroupsBtn");
+    if (toggleBtn) {
+      if (lastVisibleMultiKeys.length > 0) {
+        toggleBtn.style.display = "inline-flex";
+        const allCollapsed = lastVisibleMultiKeys.every(k => currentState.collapsedGroups[k]);
+        toggleBtn.textContent = allCollapsed ? "Expand All" : "Collapse All";
+      } else {
+        toggleBtn.style.display = "none";
+      }
+    }
+
+    document.getElementById("rowCountLabel").textContent =
+      `Showing ${groups.length} customer(s) · ${filtered.length} of ${combined.length} filter(s)`;
+
+    const tbodiesHtml = groups.map(g => {
+      // Single-filter customer: flat row, no expand/collapse
+      if (g.items.length === 1) {
+        return `<tbody class="customer-group">${renderRecordRow(g.items[0], visibleHeaders, canApproveOrRestore, canRequestDelete, false)}</tbody>`;
+      }
+      // Multi-filter customer: parent header row + child rows (expanded by default & always expanded in print)
+      const isCollapsed = !printActiveMode && Boolean(currentState.collapsedGroups[g.key]);
+      const parentHtml = renderParentGroupRow(g, visibleHeaders, isCollapsed);
+      const childrenHtml = isCollapsed
+        ? ""
+        : g.items.map(r => renderRecordRow(r, visibleHeaders, canApproveOrRestore, canRequestDelete, true)).join("");
+      return `<tbody class="customer-group">${parentHtml}${childrenHtml}</tbody>`;
+    }).join("") || `<tbody><tr><td colspan="${visibleHeaders.length + 1}" style="color:var(--muted);padding:18px;">No matching records</td></tr></tbody>`;
+
+    const tableEl = document.getElementById("recordsTable");
+    Array.from(tableEl.querySelectorAll("tbody")).forEach(tb => tb.remove());
+    tableEl.insertAdjacentHTML("beforeend", tbodiesHtml);
+  }
+
+  function compareRecords(a, b, col, dir) {
+    let va = col.startsWith("cell:") ? ((a.cells && a.cells[col.slice(5)]) ?? "") : a[col];
+    let vb = col.startsWith("cell:") ? ((b.cells && b.cells[col.slice(5)]) ?? "") : b[col];
+
+    if (["id", "cycleDays", "statusRank"].includes(col)) {
+      va = Number(va || 0); vb = Number(vb || 0);
+      return va !== vb ? (va - vb) * dir : Number(a.id || 0) - Number(b.id || 0);
+    }
+    if (col === "machineUsage" || col === "notified") {
+      return ((va ? 1 : 0) - (vb ? 1 : 0)) * dir;
+    }
+    return String(va || "").localeCompare(String(vb || ""), undefined, { numeric: true, sensitivity: "base" }) * dir;
   }
 
   function promptStageAction(opKey, id, type, promptText) {
@@ -2578,6 +2885,7 @@
     document.getElementById("modalSubmitBtn").textContent = "Stage (Enter)";
     document.getElementById("editRecordId").value = isEdit ? rec.id : "";
     document.getElementById("fName").value = isEdit ? (rec.name || "") : "";
+    document.getElementById("fRemark").value = isEdit ? (rec.remark || "") : "";
 
     if (isRed) {
       setDropdownValue("fUsage", isEdit ? (rec.machineUsage ? "TRUE" : "FALSE") : "TRUE");
@@ -2601,9 +2909,10 @@
     document.getElementById("editModal").classList.remove("show");
   }
 
-  function buildRedRowPayload(name, row, usageBool) {
+  function buildRedRowPayload(name, remark, row, usageBool) {
     return {
       "Name": name,
+      "Remark": remark,
       "Filter / Service Name": row.filterName,
       "Change Cycle (Days)": row.cycleDays,
       "Machine usage": usageBool,
@@ -2614,6 +2923,7 @@
   function hasRecordChanges(orig, payload, isRed) {
     if (!orig) return true;
     if (String(payload["Name"]).trim() !== String(orig.name || "").trim()) return true;
+    if (String(payload["Remark"] || "").trim() !== String(orig.remark || "").trim()) return true;
     if (String(payload["Last Changed Date"]).trim() !== String(orig.lastChangedDate || "").trim()) return true;
     if (Number(payload["Change Cycle (Days)"]) !== Number(orig.cycleDays)) return true;
     if (isRed) {
@@ -2630,6 +2940,7 @@
     const id = document.getElementById("editRecordId").value;
     const isRed = (currentState.activeSheet === "RED");
     const name = document.getElementById("fName").value.trim();
+    const remark = document.getElementById("fRemark").value.trim();
 
     if (!name) {
       showIsland("Name is required", "err", false);
@@ -2641,6 +2952,7 @@
       const cycleVal = Number(getDropdownValue("fGreenCycleInput") || getPresetDefaultCycle());
       const payload = {
         "Name": name,
+        "Remark": remark,
         "Phone Number": document.getElementById("fGreenPhone").value.trim(),
         "Last Changed Date": document.getElementById("fLastDate").value,
         "Change Cycle (Days)": cycleVal > 0 ? cycleVal : getPresetDefaultCycle()
@@ -2683,7 +2995,7 @@
 
     if (id) {
       const orig = currentState.records.find(r => String(r.id) === String(id));
-      const firstPayload = buildRedRowPayload(name, bindRows[0], usageBool);
+      const firstPayload = buildRedRowPayload(name, remark, bindRows[0], usageBool);
       let stagedAny = false;
 
       if (hasRecordChanges(orig, firstPayload, true)) {
@@ -2695,7 +3007,7 @@
         stageOperation(`new_${Date.now()}_${i}_${Math.floor(Math.random() * 1000)}`, {
           id: null,
           type: "create",
-          payload: buildRedRowPayload(name, bindRows[i], usageBool)
+          payload: buildRedRowPayload(name, remark, bindRows[i], usageBool)
         });
         stagedAny = true;
       }
@@ -2706,7 +3018,7 @@
         stageOperation(`new_${Date.now()}_${idx}_${Math.floor(Math.random() * 1000)}`, {
           id: null,
           type: "create",
-          payload: buildRedRowPayload(name, row, usageBool)
+          payload: buildRedRowPayload(name, remark, row, usageBool)
         });
       });
     }
@@ -2731,11 +3043,11 @@
     document.getElementById("auditPageTbody").innerHTML = logs.map(l => `
       <tr>
         <td>${esc(l.time)}</td>
-        <td style="text-align:left;">${esc(l.role)} (${esc(l.actor)})</td>
+        <td class="col-left">${esc(l.role)} (${esc(l.actor)})</td>
         <td>${esc(l.custId)}</td>
-        <td style="text-align:left;"><b>${esc(l.custName)}</b></td>
+        <td class="col-left"><b>${esc(l.custName)}</b></td>
         <td><span class="badge info">${esc(l.action)}</span></td>
-        <td style="text-align:left;">${esc(l.reason)}</td>
+        <td class="col-left">${esc(l.reason)}</td>
       </tr>
     `).join("") || `<tr><td colspan="6" style="color:var(--muted);">No audit logs found</td></tr>`;
   }
