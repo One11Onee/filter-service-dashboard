@@ -504,7 +504,7 @@
       text-align: center;
     }
 
-    /* ================= CLEAN TABLE & SMOOTH TREE ACCORDION ================= */
+    /* ================= CLEAN TABLE & ZERO-REFLOW GPU ACCORDION ================= */
     .table-wrap {
       width: 100%;
       overflow: auto;
@@ -577,46 +577,42 @@
       border-radius: 6px;
       color: var(--muted);
       flex-shrink: 0;
-      transition: transform 0.28s var(--ease-ios), color 0.18s ease, background-color 0.18s ease;
+      transition: transform 0.22s var(--ease-ios), color 0.18s ease, background-color 0.18s ease;
     }
     tr.group-parent-row:hover .group-toggle-icon {
       color: var(--primary);
       background: color-mix(in srgb, var(--primary) 12%, transparent);
     }
-    tbody.customer-group.is-collapsed .group-toggle-icon {
+    tbody.customer-group.is-collapsed .group-toggle-icon,
+    tbody.customer-group.is-collapsing .group-toggle-icon {
       transform: rotate(-90deg);
     }
 
-    /* Smooth accordion animation for child rows */
+    /* Zero-reflow GPU accordion animation for child rows */
     tr.group-child-row td {
       padding-top: clamp(6px, 0.55vw, 9px);
       padding-bottom: clamp(6px, 0.55vw, 9px);
       font-size: clamp(11.8px, 0.8vw, 13px);
-      transition: padding-top 0.28s var(--ease-ios), padding-bottom 0.28s var(--ease-ios), border-color 0.22s ease;
-    }
-    tr.group-child-row .cell-anim {
-      display: grid;
-      grid-template-rows: 1fr;
-      opacity: 1;
-      transition: grid-template-rows 0.28s var(--ease-ios), opacity 0.22s ease;
-    }
-    tr.group-child-row .cell-anim-inner {
-      overflow: hidden;
-      min-height: 0;
-    }
-    tbody.customer-group.is-collapsed tr.group-child-row td {
-      padding-top: 0 !important;
-      padding-bottom: 0 !important;
-      border-bottom-color: transparent !important;
-      border-top-color: transparent !important;
-    }
-    tbody.customer-group.is-collapsed tr.group-child-row .cell-anim {
-      grid-template-rows: 0fr;
-      opacity: 0;
-      pointer-events: none;
     }
     tbody.customer-group.is-collapsed tr.group-child-row {
+      display: none;
+    }
+    tbody.customer-group.is-expanding tr.group-child-row {
+      animation: childRowIn 0.18s var(--ease-ios) both;
+      will-change: transform, opacity;
+    }
+    tbody.customer-group.is-collapsing tr.group-child-row {
+      animation: childRowOut 0.12s ease-out forwards;
+      will-change: transform, opacity;
       pointer-events: none;
+    }
+    @keyframes childRowIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes childRowOut {
+      from { opacity: 1; transform: translateY(0); }
+      to { opacity: 0; transform: translateY(-4px); }
     }
 
     .child-filter-label {
@@ -969,14 +965,8 @@
         page-break-inside: avoid;
       }
 
-      tbody.customer-group.is-collapsed tr.group-child-row td {
-        padding-top: 5px !important;
-        padding-bottom: 5px !important;
-        border-bottom-color: #e2e8f0 !important;
-      }
-      tbody.customer-group.is-collapsed tr.group-child-row .cell-anim {
-        grid-template-rows: 1fr !important;
-        opacity: 1 !important;
+      tbody.customer-group.is-collapsed tr.group-child-row {
+        display: table-row !important;
       }
 
       th {
@@ -1289,6 +1279,10 @@
     { value: "Normal", label: "Normal (White)", short: "Normal" },
     { value: "Archived", label: "Archived / Deleted", short: "Archived" }
   ];
+
+  const DEFAULT_ACTIVE_STATUSES = STATUS_OPTIONS
+    .map(o => o.value)
+    .filter(v => v !== "Archived");
 
   const MULTI_CONFIGS = {
     status: {
@@ -1707,6 +1701,12 @@
       btnText.textContent = `${cfg.prefix}: All`;
     } else if (selected.length === 0) {
       btnText.textContent = `${cfg.prefix}: None`;
+    } else if (
+      key === "status" &&
+      selected.length === DEFAULT_ACTIVE_STATUSES.length &&
+      DEFAULT_ACTIVE_STATUSES.every(v => selected.includes(v))
+    ) {
+      btnText.textContent = `${cfg.prefix}: Active`;
     } else {
       const map = Object.fromEntries(cfg.options.map(o => [o.value, o.short || o.label]));
       btnText.textContent = `${cfg.shortPrefix || cfg.prefix}: ${selected.map(v => map[v] || v).join(", ")}`;
@@ -1743,12 +1743,8 @@
 
   function openPrintModal() {
     closeComboMenu();
-    // Default exclude "Archived" in Print modal
     const currentSel = getMultiValues("status").filter(v => v !== "Archived");
-    const defaultSel = currentSel.length > 0
-      ? currentSel
-      : STATUS_OPTIONS.map(o => o.value).filter(v => v !== "Archived");
-    setMultiValues("printStatus", defaultSel);
+    setMultiValues("printStatus", currentSel.length > 0 ? currentSel : DEFAULT_ACTIVE_STATUSES);
     document.getElementById("printSelectModal").classList.add("show");
   }
 
@@ -1937,6 +1933,8 @@
     applyTheme(localStorage.getItem(THEME_KEY) || "auto");
 
     Object.keys(MULTI_CONFIGS).forEach(mountMultiFilter);
+    setMultiValues("status", DEFAULT_ACTIVE_STATUSES);
+    setMultiValues("printStatus", DEFAULT_ACTIVE_STATUSES);
 
     const savedViewAs = localStorage.getItem(VIEW_AS_KEY) || "";
     mountDropdown("sheetSelectHost", { id: "sheetSelect", value: "", source: "sheet", editable: false, compact: true, onChange: "onSheetChange" });
@@ -2228,13 +2226,14 @@
   }
 
   function quickFilterStatus(st) {
-    setMultiValues("status", st === "ALL" ? STATUS_OPTIONS.map(o => o.value) : [st]);
+    setMultiValues("status", st === "ALL" ? DEFAULT_ACTIVE_STATUSES : [st]);
     renderTable();
   }
 
   function resetSortAndFilters() {
     document.getElementById("searchInput").value = "";
-    ["status", "notif", "usage"].forEach(k => setMultiValues(k, MULTI_CONFIGS[k].options.map(o => o.value)));
+    setMultiValues("status", DEFAULT_ACTIVE_STATUSES);
+    ["notif", "usage"].forEach(k => setMultiValues(k, MULTI_CONFIGS[k].options.map(o => o.value)));
     currentState.sortCol = "id";
     currentState.sortDir = "asc";
     currentState.collapsedGroups = {};
@@ -2263,19 +2262,35 @@
     }
   }
 
-  // Smooth in-place CSS toggle (no DOM rebuild)
   function toggleCustomerGroup(el) {
     const tbody = el && el.closest("tbody.customer-group");
     if (!tbody) return;
     const groupKey = tbody.dataset.groupKey;
     if (!groupKey) return;
 
-    if (currentState.collapsedGroups[groupKey]) {
+    if (tbody._animTimer) {
+      clearTimeout(tbody._animTimer);
+      tbody._animTimer = null;
+    }
+
+    const isCurrentlyCollapsed = Boolean(currentState.collapsedGroups[groupKey]);
+    if (isCurrentlyCollapsed) {
       delete currentState.collapsedGroups[groupKey];
-      tbody.classList.remove("is-collapsed");
+      tbody.classList.remove("is-collapsed", "is-collapsing");
+      tbody.classList.add("is-expanding");
+      tbody._animTimer = setTimeout(() => {
+        tbody.classList.remove("is-expanding");
+        tbody._animTimer = null;
+      }, 200);
     } else {
       currentState.collapsedGroups[groupKey] = true;
-      tbody.classList.add("is-collapsed");
+      tbody.classList.remove("is-expanding");
+      tbody.classList.add("is-collapsing");
+      tbody._animTimer = setTimeout(() => {
+        tbody.classList.remove("is-collapsing");
+        tbody.classList.add("is-collapsed");
+        tbody._animTimer = null;
+      }, 120);
     }
     syncToggleAllBtnLabel();
   }
@@ -2284,6 +2299,11 @@
     if (lastVisibleMultiKeys.length === 0) return;
     const allCollapsed = lastVisibleMultiKeys.every(k => currentState.collapsedGroups[k]);
     const tbodies = document.querySelectorAll('tbody.customer-group[data-multi="1"]');
+
+    tbodies.forEach(tb => {
+      if (tb._animTimer) { clearTimeout(tb._animTimer); tb._animTimer = null; }
+      tb.classList.remove("is-expanding", "is-collapsing");
+    });
 
     if (allCollapsed) {
       lastVisibleMultiKeys.forEach(k => delete currentState.collapsedGroups[k]);
@@ -2384,7 +2404,7 @@
     `).join("");
   }
 
-  /* ================= TABLE RENDERING (CLEAN GROUPING + SMOOTH ACCORDION) ================= */
+  /* ================= TABLE RENDERING (CLEAN GROUPING + ZERO-REFLOW ACCORDION) ================= */
 
   function renderDynamicHeaders() {
     const visibleHeaders = currentState.sheetHeaders.filter(h =>
@@ -2484,7 +2504,6 @@
         actions += `<button class="info icon-only" onclick="stageOperation('${esc(r._opKey)}', { id: '${esc(r.id)}', type: 'markNotified' })" title="Mark as Notified">${ICONS.bell}</button>`;
       }
       actions += `<button class="success icon-only" onclick="stageOperation('${esc(r._opKey)}', { id: '${esc(r.id)}', type: 'confirmDone' })" title="Confirm Done (Next Cycle)">${ICONS.check}</button>`;
-      // Child rows do NOT have an Edit button — editing is unified on the parent customer row
       if (!isChild) {
         actions += `<button class="icon-only" onclick="openEditById('${esc(r.id)}')" title="Edit Record">${ICONS.edit}</button>`;
       }
@@ -2554,7 +2573,6 @@
       if (h === "Status") {
         return `<td${clsAttr}>${renderGroupSummaryBadges(group.items)}</td>`;
       }
-      // Keep date / filter / notif columns cleanly empty on parent header row
       return `<td${clsAttr}></td>`;
     });
 
@@ -2575,16 +2593,15 @@
     else if (r.status === "Pending Notification") trClasses.push("pending");
 
     const actions = buildRowActionsHtml(r, canApproveOrRestore, canRequestDelete, isChild);
-    const wrapAnim = (html) => isChild ? `<div class="cell-anim"><div class="cell-anim-inner">${html}</div></div>` : html;
 
     const rowCells = visibleHeaders.map(h => {
       const classes = [];
       if (LEFT_ALIGN_HEADERS.has(h)) classes.push("col-left");
       if (isCellDirty(r, h, { isChild })) classes.push("cell-changed");
       const clsAttr = classes.length ? ` class="${classes.join(" ")}"` : "";
-      return `<td${clsAttr}>${wrapAnim(renderCellContent(r, h, { isChild }))}</td>`;
+      return `<td${clsAttr}>${renderCellContent(r, h, { isChild })}</td>`;
     });
-    rowCells.push(`<td>${wrapAnim(`<div class="row-actions">${actions}</div>`)}</td>`);
+    rowCells.push(`<td><div class="row-actions">${actions}</div></td>`);
     return `<tr class="${trClasses.join(" ")}">${rowCells.join("")}</tr>`;
   }
 
@@ -2882,7 +2899,6 @@
     card.dataset.recordId = recordId;
     card.dataset.isNewExtra = isNewExtra ? "1" : "0";
 
-    // Only allow removing newly-added cards inside modal (existing filters use row Trash button for audit reason)
     const canRemove = isEditMode ? !isExistingRow : (list.children.length > 0);
     card.innerHTML = `
       <div class="filter-bind-top">
@@ -2969,7 +2985,6 @@
       return;
     }
 
-    // Load all non-hidden existing records for this customer (or all matching if archived)
     let customerRows = currentState.records.filter(r =>
       String(r.name || "").trim().toLowerCase() === customerKey && !r.isHidden
     );
@@ -2998,7 +3013,6 @@
       `Edit Customer #${primary.id} (${customerRows.length} ${customerRows.length > 1 ? "filters" : "filter"})`;
     document.getElementById("modalSubmitBtn").textContent = "Stage (Enter)";
 
-    // Reflect any previously staged edits on this customer
     const firstStaged = currentState.pendingOps[`row_${primary.id}`];
     const stagedP = (firstStaged && firstStaged.type === "update" && firstStaged.payload) || {};
     const existingRemark = customerRows.map(r => r.remark).find(Boolean) || "";
