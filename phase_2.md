@@ -28,6 +28,8 @@
 | 5 | Email Follow Working Day Only | 邮件调度逻辑 |
 | 6 | Merge `Name` 和 `Remark` | 表格展示与排版 |
 | 7 | Print 不浪费空间 | 打印排版优化 |
+| 8 | 老板每周用户编辑统计邮件（取消每日提醒） | 邮件调度与统计报表 |
+| 9 | 动画与性能优化（Animation & Performance Optimization） | 前端性能与交互体验 |
 
 ---
 
@@ -113,3 +115,32 @@
   - 优化打印样式与页面排版结构，减少非必要元素和多余边距/留白所占用的空间，提高单页纸张的有效记录承载量。
 - **涉及模块**：
   - 前端打印样式表（`@media print`）及打印渲染结构
+
+---
+
+### 3.8 老板每周用户编辑统计邮件（取消每日提醒）
+- **当前状态**：
+  - `GAS/Code.gs` 中的 `sendDailyFilterEmails` 通过每日定时触发器运行，分别针对 `RED` 与 `GREEN` 发送两份独立的滤芯更换提醒邮件（优先使用 Microsoft Graph API，失败时降级至 `MailApp`）。
+  - 邮件收件人与抄送列表由 `IT_Config` 中的 `TO_EMAIL` 与 `CC_EMAILS` 控制，角色邮箱与显示名由 `ROLE_*`（含 `ROLE_BOSS`）及 `NAME_*` 定义；目前老板邮箱会随每日提醒机制按天接收提醒邮件。
+  - `RED` 与 `GREEN` 均已具备 `_Audit_Log` 工作表（字段包含 `Timestamp`、`Actor_Email`、`Effective_Role`、`Customer_ID`、`Customer_Name`、`Action`、`Reason`、`Before_State`、`After_State`、`Row_Number`），用于追加记录操作日志，但尚未提供按周聚合各用户编辑统计并定时发送给老板的邮件报表。
+- **Phase 2 更新内容**：
+  - **取消老板每日提醒**：停止向老板邮箱发送每日滤芯更换提醒邮件。
+  - **新增老板每周编辑统计邮件**：新增每周定时邮件任务，汇总该周内各用户（覆盖 `RED` 与 `GREEN` 审计日志中的操作人及编辑记录）的编辑记录统计结果，并发送至老板邮箱。
+  - **保证 `IT_Config` 可配置性**：与老板周报及每日提醒收件控制相关的配置项（如老板周报收件邮箱、周报开关、发送周期/发送日、每日提醒收件范围等）需在表格的 `IT_Config` 中支持配置，避免硬编码；待迁移至数据库与 Admin Panel（3.1、3.3）后同步纳入后台配置管理。
+- **涉及模块**：
+  - 邮件定时调度与发送逻辑（原 `GAS/Code.gs`，含 `sendDailyFilterEmails`、`dispatchEmailWithFallback_` 及周报邮件模块）
+  - 审计日志读取与按周/按用户统计逻辑（原 `RED` / `GREEN` 的 `_Audit_Log` 工作表，迁移后对应数据库审计日志）
+  - 系统配置存储与管理（原 `IT_Config` 工作表，及 Phase 2 的 Admin Panel）
+
+---
+
+### 3.9 动画与性能优化（Animation & Performance Optimization）
+- **当前状态**：
+  - 前端为单文件原生 HTML/CSS/JS（`index.html`），承载多端响应式布局（desktop、split-screen、laptop、mobile）、全屏 `Welcome` 过渡层、Dynamic Island 状态提示、多选筛选下拉、新增/编辑与打印弹窗、`pendingOps` 单元格级 Diff 高亮、Phase 1 新增的多滤芯父子分组展开/折叠动画，以及 `localStorage` 快照缓存（`wf_snap_v6_`）和表格渲染（`renderTable`）。
+  - 各类过渡动画的顺滑度与整体渲染、筛选、交互性能尚未经过专项优化。
+- **Phase 2 更新内容**：
+  - **动画体验优化**：优化父子分组展开/折叠、弹窗开关、Dynamic Island 提示、欢迎页过渡等交互动画的流畅度与连贯性，减少掉帧、卡顿与布局抖动，维持简洁顺滑的 iOS 风格体验。
+  - **整体性能优化**：优化页面初始化、表格渲染（`renderTable`）、筛选/搜索/排序响应以及批量编辑状态更新的运行效率，改善数据量增长及多设备视口下的响应速度。
+- **涉及模块**：
+  - 前端样式与动画模块（原 `index.html`，配合 3.2 模块化拆分同步整理）
+  - 前端数据加载、缓存与表格渲染模块（原 `index.html` 中的 `initApp`、`applyDashboardPayload`、`renderTable` 及筛选/弹窗交互逻辑）
