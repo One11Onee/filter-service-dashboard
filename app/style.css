@@ -692,7 +692,7 @@ th {
     background-color 0.15s ease,
     color 0.15s ease;
 }
-th:hover {
+#recordsTable th[data-sort]:hover {
   background: var(--table-hover);
   color: var(--text);
 }
@@ -720,7 +720,7 @@ tbody.customer-group {
 tbody tr {
   transition: background-color 0.16s ease;
 }
-tbody tr:hover {
+#recordsTable tbody tr:hover {
   background: color-mix(in srgb, var(--table-hover) 65%, transparent);
 }
 
@@ -1648,11 +1648,6 @@ dialog [role="alert"] {
   tbody {
     break-inside: auto;
   }
-  #paper footer {
-    position: fixed;
-    bottom: -10mm;
-    font-size: 8pt;
-  }
 }
 @media (min-width: 1200px) {
   :is(#recordsTable, #closingRows) td.col-left:nth-child(2) {
@@ -1908,11 +1903,7 @@ dialog.modal {
     padding: 2px 4px !important;
     line-height: 1.2;
   }
-  #paper footer {
-    position: static !important;
-    break-before: avoid;
-    margin-top: 5pt;
-  }
+
   #paper table {
     width: 100%;
     min-width: 0;
@@ -1987,4 +1978,202 @@ dialog .pref[open] summary::after {
   }
 }
 
-.modal-header h3 .glyph,dialog #usage h3 .glyph{margin-right:7px}
+.modal-header h3 .glyph,
+dialog #usage h3 .glyph {
+  margin-right: 7px;
+}
+
+:root {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+  }
+}
+dialog.modal,
+dialog.modal form,
+dialog.modal .pref,
+dialog.modal fieldset,
+select option {
+  background: var(--card);
+  color: var(--text);
+}
+dialog.modal :is(input:not([type="checkbox"]), select, textarea),
+dialog.modal table th {
+  background: var(--table-head);
+  color: var(--text);
+  border-color: var(--border);
+}
+#bulk button svg {
+  pointer-events: none;
+  vertical-align: middle;
+  margin-right: 5px;
+}
+#bulk button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#islandText {
+  font-variant-numeric: tabular-nums;
+}
+@media print {
+  :root {
+    color-scheme: light !important;
+  }
+  #paper {
+    --border: #bbb;
+    --border-soft: #ddd;
+    --card: white;
+    --table-head: white;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  #paper footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  #paper table {
+    border-collapse: collapse;
+    table-layout: auto;
+  }
+  #paper th {
+    font-weight: 650;
+    border-bottom: 1px solid #657389;
+  }
+  #paper td,
+  #paper th {
+    overflow-wrap: anywhere;
+    max-width: 40mm;
+    min-width: 0;
+    letter-spacing: normal;
+  }
+  #paper .print-remark {
+    width: 32mm;
+    white-space: pre-wrap;
+    text-align: left;
+  }
+  #paper .group-name-wrap {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  #paper .group-parent-row td {
+    border-top: 1px solid #8290a6;
+    border-bottom: 1px solid #8290a6;
+  }
+  #paper .group-child-row td {
+    border-bottom: 1px solid #dce1e9;
+  }
+  #paper .badge.danger {
+    color: #9e241a;
+  }
+  #paper .badge.warn {
+    color: #815001;
+  }
+  #paper .badge.ok {
+    color: #166534;
+  }
+  #paper .badge.group-pill {
+    color: #2055a8;
+  }
+  #paper footer {
+    position: fixed;
+    bottom: -7mm;
+    left: 0;
+    right: 0;
+    padding-top: 2mm;
+    border-top: 1px solid #97a0ae;
+    font-size: 7.5pt;
+    color: #313641;
+  }
+}
+
+th:not([data-sort]),
+dialog th,
+dialog td {
+  cursor: default;
+}
+dialog th {
+  position: static;
+  user-select: text;
+}
+dialog select:focus {
+  outline: none;
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 25%, transparent);
+}
+dialog #period {
+  margin: 5px 4px 5px 3px;
+}
+dialog.modal,
+dialog .scroll,
+#grid {
+  scrollbar-color: var(--muted) transparent;
+}
+@media print {
+  #paper .paper-brand {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 5pt;
+    font-size: 10pt;
+    font-weight: 700;
+    padding-bottom: 5pt;
+    border-bottom: 1px solid #acb6c1;
+  }
+  #paper .paper-brand img {
+    width: 16pt;
+    height: 16pt;
+  }
+  #paper .paper-brand span {
+    color: #2154a6;
+    font-size: 8pt;
+    margin-left: 6pt;
+  }
+  #paper .paper-summary {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 5pt;
+    margin: 6pt 0 10pt;
+  }
+  #paper .paper-summary div {
+    border: 1px solid #afbac7;
+    border-radius: 8pt;
+    padding: 5pt 1pt;
+    text-align: center;
+    text-transform: uppercase;
+    font-size: 7pt;
+    color: #314358;
+  }
+  #paper .paper-summary strong {
+    display: block;
+    font-size: 11pt;
+    color: #101923;
+    margin-top: 3pt;
+  }
+  #paper td,
+  #paper th {
+    font-size: 7.5pt;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+  #paper td.col-left {
+    overflow-wrap: anywhere;
+  }
+  #paper .badge {
+    font-size: 7.5pt;
+  }
+  #paper th {
+    white-space: nowrap;
+  }
+  #paper .group-parent-row {
+    break-after: avoid;
+  }
+  #paper .group-child-row {
+    break-inside: avoid;
+  }
+}

@@ -75,7 +75,8 @@ function field(k, v) {
   );
 }
 export async function panel(request, refresh, code) {
-  const locked = code === "TEST" || code === "Sample";
+  const locked = code === "TEST",
+    sampleMode = code === "Sample";
   dialog("IT Panel", "<p id=loadingPanel role=status>Loading settings...</p>");
   const pending = $("loadingPanel");
   let result;
@@ -121,7 +122,9 @@ export async function panel(request, refresh, code) {
     "IT Panel · " + code,
     (locked
       ? "<p>Read only. Settings and email are disabled.</p>"
-      : "<p>Global settings are under RED. Separate multiple addresses or dates with commas. Dates use YYYY-MM-DD.</p>") +
+      : sampleMode
+        ? "<p>Sample settings apply in this tab until reload. No email will be sent.</p>"
+        : "<p>Global settings are under RED. Separate multiple addresses or dates with commas. Dates use YYYY-MM-DD.</p>") +
       (invalidRows.length
         ? "<p>Check customer No. and Filter ID in rows " +
           e(invalidRows.join(", ")) +
@@ -136,7 +139,7 @@ export async function panel(request, refresh, code) {
       '</select> days<div id="usage"></div></details>' +
       sections +
       '<p>Test sends use the saved test inbox or your signed-in address. Links are disabled.</p><button type="button" id="sample">Test daily</button> <button type="button" id="week">Test weekly</button>',
-    locked ? null : "Save settings",
+    locked ? null : sampleMode ? "Apply to Sample" : "Save settings",
     async (data) => {
       if (locked) return false;
       const patch = {},
@@ -166,6 +169,7 @@ export async function panel(request, refresh, code) {
       }
       if (!Object.keys(patch).length) return;
       if (
+        !sampleMode &&
         !confirm(
           "Apply changes to " +
             Object.keys(patch)
@@ -176,7 +180,7 @@ export async function panel(request, refresh, code) {
       )
         return false;
       await request("configure", { patch, base });
-      toast("Settings saved");
+      toast(sampleMode ? "Sample settings applied" : "Settings saved");
       await refresh();
     },
   );
@@ -220,6 +224,12 @@ export async function panel(request, refresh, code) {
       .join("");
   };
   $("period").onchange();
+  if (sampleMode) {
+    $("sample").previousElementSibling.remove();
+    $("sample").remove();
+    $("week").remove();
+    return;
+  }
   if (locked) {
     $("modal")
       .querySelectorAll(

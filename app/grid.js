@@ -17,7 +17,7 @@ export const defaults = () => ({
   selected: new Set(),
   select: false,
 });
-export function metrics(rows, f) {
+function totals(rows) {
   const live = rows.filter(active),
     n = [0, 1, 2].map(
       (s) => live.filter((r) => r.usage && r.status === s).length,
@@ -27,6 +27,10 @@ export function metrics(rows, f) {
     live.filter((r) => r.approval === "PENDING_DELETE").length,
     Math.max(0, ...live.filter((r) => r.usage).map((r) => r.late)) + "d",
   );
+  return n;
+}
+export function metrics(rows, f) {
+  const n = totals(rows);
   for (const node of $("metrics").children) {
     const i = Number(node.dataset.k),
       val = node.querySelector(".val");
@@ -135,6 +139,7 @@ function head(f, p, paper) {
   const labels = {
     cid: "No.",
     name: "Name",
+    ...(paper ? { remark: "Remark" } : {}),
     item: p.green ? "Phone Number" : "Filter / Service Name",
     ...(!p.green ? { usage: "Machine Usage" } : {}),
     last: "Last Changed Date",
@@ -183,7 +188,10 @@ function groupHTML(items, f, p, paper) {
       (e(r.remark) || "<span>+ Remark</span>") +
       "</button>"
     : '<div class="remark-cell">' + e(r.remark) + "</div>";
-  const owner = title + note;
+  const owner = paper ? title : title + note;
+  const remark = paper
+    ? '<td class="col-left print-remark">' + e(r.remark) + "</td>"
+    : "";
   const attr = ' data-id="' + e(r.id) + '"';
   let html = "";
   if (many) {
@@ -208,7 +216,9 @@ function groupHTML(items, f, p, paper) {
       e(r.cid) +
       '</b></td><td class="col-left">' +
       owner +
-      "</td><td></td>" +
+      "</td>" +
+      remark +
+      "<td></td>" +
       (p.green
         ? ""
         : "<td>" +
@@ -260,7 +270,13 @@ function groupHTML(items, f, p, paper) {
       (many ? "" : "<b>" + e(row.cid) + "</b>") +
       '</td><td class="col-left">' +
       (many ? "" : owner) +
-      '</td><td class="col-left"><div class="' +
+      "</td>" +
+      (many && paper
+        ? '<td class="print-remark">' +
+          (row.remark !== r.remark ? e(row.remark) : "") +
+          "</td>"
+        : remark) +
+      '<td class="col-left"><div class="' +
       (many ? "child-filter-label" : "item") +
       '">' +
       e(row.item) +
@@ -405,21 +421,81 @@ export function preparePaper(
   ),
 ) {
   if (!selected.length) {
+    $("paperMargins")?.remove();
     $("paper").textContent = "No matching filters";
     return;
   }
-  $("paper").innerHTML =
-    "<h3>" +
-    e(p.service) +
-    " · " +
-    p.today +
-    " · " +
-    selected.length +
-    " filters</h3>" +
-    markup(selected, defaults(), p, true) +
-    "<footer>Printed by " +
+  const stamp = new Intl.DateTimeFormat("en-MY", {
+    dateStyle: "short",
+    timeStyle: "medium",
+    timeZone: "Asia/Kuala_Lumpur",
+  }).format(new Date());
+  const service = p.service === "Test" ? "SAMPLE" : p.service;
+  const values = totals(rows);
+  const cards = [
+    "Replacement Required",
+    "Pending Notification",
+    "Normal",
+    "Total Active",
+    "Pending Approval",
+    "Max Overdue (Days)",
+  ];
+  const banner =
+    '<div class="paper-brand"><img src="./logo.png" alt="">Filter Service Operations <span>' +
     e(p.actor) +
-    " · " +
+    '</span></div><div class="paper-summary">' +
+    [3, 0, 1, 2, 4, 5]
+      .map(
+        (i) =>
+          "<div>" +
+          cards[i] +
+          "<strong>" +
+          String(values[i]).replace(/d$/, "") +
+          "</strong></div>",
+      )
+      .join("") +
+    "</div>";
+  const report = $("paper");
+  report.innerHTML =
+    banner +
+    markup(selected, defaults(), p, true) +
+    "<footer><span>Printed By: " +
+    e(p.actor) +
+    " (" +
     e(p.email) +
-    "</footer>";
+    ")</span><span>" +
+    e(service) +
+    " &middot; " +
+    e(stamp) +
+    " MYT</span></footer>";
+  const footer = report.querySelector("footer");
+  // Chromium supports print margin boxes, including on the last partial page.
+  let style = $("paperMargins");
+  if (!style) {
+    style = document.createElement("style");
+    style.id = "paperMargins";
+    document.head.append(style);
+  }
+  style.textContent = "";
+  if ("CSSMarginRule" in window) {
+    const literal = (s) => JSON.stringify(s.replace(/[\r\n\t]/g, " "));
+    const [left, right] = Array.from(footer.children, (x) =>
+      literal(x.textContent),
+    );
+    const format =
+      "font:7.5pt Arial;color:#313641;border-top:0.5pt solid #97a0ae;vertical-align:top;padding-top:2mm;";
+    style.textContent =
+      "@page { @bottom-left {" +
+      format +
+      "content:" +
+      left +
+      "} @bottom-center {" +
+      format +
+      "content:' ';width:12%} @bottom-right {" +
+      format +
+      "content:" +
+      right +
+      "} }";
+    footer.remove();
+  } else report.prepend(footer);
 }

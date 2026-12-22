@@ -56,9 +56,50 @@ test("Unbuilt Pages checkout has the same domain module as the built dashboard",
   );
 });
 
-test("Pages API rejects requests with missing setup or anonymous sessions",async()=>{
- const {onRequestPost}=await import("../functions/api.js");
- const request=new Request(preview+"/api",{method:"POST",headers:{"Content-Type":"application/json",Origin:preview},body:'{"action":"read"}'});
- assert.equal((await onRequestPost({request,env:{}})).status,503);
- assert.equal((await onRequestPost({request,env:{ACCESS_ISSUER:"https://access.example.invalid",ACCESS_AUD:"test"}})).status,401);
+test("Pages API rejects requests with missing setup or anonymous sessions", async () => {
+  const { onRequestPost } = await import("../functions/api.js");
+  const request = new Request(preview + "/api", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: preview },
+    body: '{"action":"read"}',
+  });
+  assert.equal((await onRequestPost({ request, env: {} })).status, 503);
+  assert.equal(
+    (
+      await onRequestPost({
+        request,
+        env: {
+          ACCESS_ISSUER: "https://access.example.invalid",
+          ACCESS_AUD: "test",
+        },
+      })
+    ).status,
+    401,
+  );
+});
+
+test("Sample batches pending edits, supports Undo and Save now, and never persists them", async () => {
+  const { queue } = await import("../app/store.js");
+  const sent = [];
+  let pending = [];
+  const q = queue(
+    null,
+    async (b) => sent.push(b.ops.map((op) => op.id)),
+    (_, ops) => (pending = ops),
+    async () => {},
+    () => 10,
+  );
+  const add = (id) => q.push([{ id, type: "notify" }]);
+  await add("one");
+  const ticket = await add("two");
+  assert.equal(pending.length, 2);
+  assert.ok(q.seconds >= 9 && q.seconds <= 10);
+  assert.deepEqual(sent, []);
+  assert.equal(await q.cancel(ticket), true);
+  assert.equal(pending.length, 1);
+  await add("three");
+  await q.retry();
+  assert.deepEqual(sent, [["one", "three"]]);
+  assert.equal(q.pending, false);
+  assert.equal(q.seconds, 0);
 });

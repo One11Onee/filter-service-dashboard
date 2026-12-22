@@ -1,3 +1,4 @@
+import { ICONS } from "./icons.js";
 import D from "./domain.js";
 import {
   $,
@@ -39,6 +40,62 @@ const params = new URLSearchParams(location.search);
 const demo = location.protocol === "file:" || params.has("demo");
 const test = () => service === "Test";
 let syncState = "";
+const sampleFields = {
+  MODE: "Normal",
+  AUTOSAVE_SECONDS: "10",
+  HIGHLIGHT: "0",
+  NOTICE: "",
+  PRINT: "0,1",
+  OPTIONS_RED_FILTER: "Carbon:180,RO:365,Sediment:90",
+  ROLE_ADMIN_A: "admin@example.invalid",
+  WEEKLY_ENABLED: "FALSE",
+  WEEKLY_DAY: "1",
+  HOLIDAY_EXTRA: "",
+};
+async function sampleRequest(action, data) {
+  if (action === "settings")
+    return {
+      fields: { ...sampleFields },
+      health: { Data: "In this tab only", Email: "Disabled" },
+      issues: [],
+      events: testEvents,
+    };
+  if (action !== "configure") throw Error("Offline sample");
+  const next = { ...sampleFields, ...data.patch };
+  if (!next.PRINT) throw Error("Select a default print status");
+  if (!/^(?:[1-9]|[1-5][0-9]|60)$/.test(next.AUTOSAVE_SECONDS))
+    throw Error("Choose 1 to 60 seconds");
+  const cycles = Object.fromEntries(
+    next.OPTIONS_RED_FILTER.split(",")
+      .filter(Boolean)
+      .map((pair) => {
+        const [model, days] = pair.split(":");
+        return [model, Number(days)];
+      }),
+  );
+  Object.assign(sampleFields, next);
+  Object.assign(p, {
+    autosave: Number(next.AUTOSAVE_SECONDS),
+    highlight: Number(next.HIGHLIGHT),
+    print: next.PRINT,
+    mode: next.MODE,
+    canEdit: next.MODE === "Normal",
+    options: {
+      ...p.options,
+      redFilter: Object.keys(cycles),
+      filterCycles: cycles,
+    },
+    dataWarning: [
+      "Sample only. Changes reset on reload.",
+      next.MODE === "Normal" ? "" : next.MODE,
+      next.NOTICE,
+    ]
+      .filter(Boolean)
+      .join(" / "),
+  });
+  if (!p.canEdit) f.select = false;
+}
+const countLabel = (n) => n + (n === 1 ? " change" : " changes");
 function syncUI(msg = syncState) {
   syncState = msg;
   const n = changes.length,
@@ -140,7 +197,22 @@ function redraw() {
     f.selected.size +
     " selected</b> " +
     ["All visible", "Notify", "Confirm", "Snooze", "Cancel"]
-      .map((s) => "<button>" + s + "</button>")
+      .map((s) => {
+        const icon = { Notify: ICONS.bell, Confirm: ICONS.check }[s] || "";
+        const cls = { Notify: "info", Confirm: "success" }[s] || "";
+        return (
+          '<button class="' +
+          cls +
+          '"' +
+          (f.selected.size === 0 && ["Notify", "Confirm", "Snooze"].includes(s)
+            ? " disabled"
+            : "") +
+          ">" +
+          icon +
+          s +
+          "</button>"
+        );
+      })
       .join(" ");
 }
 function notice(force = false) {
@@ -176,8 +248,9 @@ function show() {
   $("as").hidden = !p.admin || test() || service === "TEST";
   $("select").hidden = $("add").hidden = !p.canEdit;
   $("service").value = service;
+  $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
-  $("user").title = "v2.0.0-beta.5";
+  $("user").title = "v2.0.0-beta.6";
   notice();
   redraw();
 }
@@ -213,6 +286,31 @@ async function load(target) {
     };
     server = fixtures();
     testEvents = [];
+    p.autosave = 10;
+    q = queue(
+      null,
+      async (batch) => D.apply(server, batch.ops, p),
+      (msg, ops) => {
+        const done = syncState.startsWith("Saving") && !msg && !ops.length;
+        changes = ops;
+        syncUI(msg);
+        redraw();
+        if (done) toast("Saved in Sample");
+      },
+      async (result) => {
+        server = result.rows;
+        testEvents.push(
+          ...result.changes.map((x) => ({
+            ...x.after,
+            actor: p.actor,
+            type: x.type,
+            source: "Test",
+            time: localDay(),
+          })),
+        );
+      },
+      () => p.autosave,
+    );
     show();
     return;
   }
@@ -296,6 +394,7 @@ async function load(target) {
 }
 async function refresh() {
   if (test()) {
+    if (q?.pending) return q.retry();
     show();
     toast("Test · Simulated data");
     return;
@@ -327,34 +426,9 @@ async function refresh() {
 }
 async function save(ops) {
   if (!p?.canEdit) throw Error("Read only");
-  if (test()) {
-    const testEpoch = epoch,
-      previous = server,
-      oldCount = testEvents.length,
-      result = D.apply(server, ops, p);
-    server = result.rows;
-    testEvents.push(
-      ...result.changes.map((x) => ({
-        ...x.after,
-        actor: p.actor,
-        type: x.type,
-        source: "Test",
-        time: localDay(),
-      })),
-    );
-    f.selected.clear();
-    f.select = false;
-    redraw();
-    toast("Test only · " + ops.length + " changes", () => {
-      if (epoch !== testEpoch) return;
-      server = previous;
-      testEvents.length = oldCount;
-      redraw();
-    });
-    return;
-  }
   if (!q) throw Error("Wait for sync");
   if (
+    !test() &&
     ops.some(
       (x) =>
         x.base &&
@@ -367,15 +441,17 @@ async function save(ops) {
   f.select = false;
   const stamp = epoch,
     ticket = await q.push(ops);
-  toast(changes.length + " pending · saved on device", async () => {
+  toast(countLabel(changes.length), async () => {
     if (stamp !== epoch) throw Error("Return to the original service");
     if (await q.cancel(ticket)) return toast("Change removed");
+    if (test()) return toast("Already saved in Sample");
     if (q.blocked) throw Error("Resolve sync first");
     await q.push([
       { type: "reverse", target: ticket.batch, group: ticket.ops[0].group },
     ]);
     toast("Undo queued");
   });
+  syncUI();
 }
 function commit(ops) {
   const group = crypto.randomUUID();
@@ -517,24 +593,8 @@ function handlers() {
   };
   $("panel").onclick = () =>
     panel(
-      test()
-        ? async () => ({
-            fields: {
-              MODE: "Normal",
-              AUTOSAVE_SECONDS: "10",
-              PRINT: "0,1",
-              OPTIONS_RED_FILTER: "Carbon:180,RO:365,Sediment:90",
-              ROLE_ADMIN_A: "admin@example.invalid",
-              WEEKLY_ENABLED: "FALSE",
-              WEEKLY_DAY: "1",
-              HOLIDAY_EXTRA: "",
-            },
-            health: { Data: "Sample records in this tab", Email: "Disabled" },
-            issues: [],
-            events: testEvents,
-          })
-        : request,
-      refresh,
+      test() ? sampleRequest : request,
+      test() ? show : refresh,
       test() ? "Sample" : service,
     );
   $("audit").onclick = async () =>
@@ -591,8 +651,9 @@ function handlers() {
       );
   };
   $("bulk").onclick = (ev) => {
-    if (ev.target.tagName !== "BUTTON") return;
-    const label = ev.target.textContent;
+    const button = ev.target.closest("button");
+    if (!button || button.disabled) return;
+    const label = button.textContent;
     if (label === "Cancel") {
       f.select = false;
       f.selected.clear();
@@ -641,7 +702,7 @@ function handlers() {
     else location.href = "/cdn-cgi/access/logout";
   };
   window.onbeforeunload = (e) => {
-    if (q?.pending) {
+    if (!test() && q?.pending) {
       e.preventDefault();
       e.returnValue = true;
     }

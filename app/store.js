@@ -129,7 +129,7 @@ export function queue(key, send, onStatus, onCommit, delay = () => 10) {
     wait = 1000,
     halted = false,
     first = 0;
-  const save = () => storage(key, list);
+  const save = () => (key === null ? Promise.resolve() : storage(key, list));
   const status = (msg) =>
     onStatus(
       msg,
