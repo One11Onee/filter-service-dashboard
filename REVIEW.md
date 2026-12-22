@@ -1,6 +1,6 @@
-# Phase 2 v2.0.0-beta.3
+# Phase 2 v2.0.0-beta.4
 
-Review branch only. [Acceptance checklist](CHECKLIST.md). Never deploy this branch to the production host. Build with npm ci and npm run build, output dist. Pages Functions run from functions in the repository root.
+Review branch only. [Acceptance checklist](CHECKLIST.md). Never deploy this branch to the production host. Build with npm ci and npm run build, output dist. Pages Functions run from functions in the repository root. Static checkouts without a build step include the browser domain module and the server verification library. To update the latter after npm ci, install esbuild@0.28.2 locally with --no-save --package-lock=false and run node bundle-access.mjs. Commit the generated module with its license.
 
 ## Preview
 

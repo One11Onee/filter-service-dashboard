@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, jwtVerify } from "jose";
+import { createRemoteJWKSet, jwtVerify } from "../vendor/access.mjs";
 const keys = new Map();
 const reply = (body, status = 200) =>
   Response.json(body, {

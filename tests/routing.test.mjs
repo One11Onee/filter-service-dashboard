@@ -55,3 +55,10 @@ test("Unbuilt Pages checkout has the same domain module as the built dashboard",
       "\nexport default Domain;\n",
   );
 });
+
+test("Pages API rejects requests with missing setup or anonymous sessions",async()=>{
+ const {onRequestPost}=await import("../functions/api.js");
+ const request=new Request(preview+"/api",{method:"POST",headers:{"Content-Type":"application/json",Origin:preview},body:'{"action":"read"}'});
+ assert.equal((await onRequestPost({request,env:{}})).status,503);
+ assert.equal((await onRequestPost({request,env:{ACCESS_ISSUER:"https://access.example.invalid",ACCESS_AUD:"test"}})).status,401);
+});
