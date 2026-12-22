@@ -177,7 +177,7 @@ function show() {
   $("select").hidden = $("add").hidden = !p.canEdit;
   $("service").value = service;
   document.body.classList.toggle("testing", test() || service === "TEST");
-  $("user").title = "v2.0.0-beta.4";
+  $("user").title = "v2.0.0-beta.5";
   notice();
   redraw();
 }

@@ -1,6 +1,12 @@
 let anchor, returnGhost, fly;
 const quiet = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const paths = {
+  health: "M3 12h4l3-8 4 16 3-8h4",
+  usage: "M5 19v-6m7 6V5m7 14V9",
+  users:
+    "M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M2 20v-1c0-6 14-6 14 0v1M16 5a3 3 0 0 1 0 6m2 3c3 1 4 3 4 6",
+  filter: "M5 5h14l-5 7v6l-4 2v-8z",
+  mail: "M3 5h18v14H3zM3 6l9 7 9-7",
   back: "M15 5l-7 7 7 7",
   archive: "M3 4h18v4H3zM5 8v12h14V8M10 12h4",
   add: "M12 4v16M4 12h16",
@@ -29,8 +35,9 @@ function decorate(el) {
   }
   let k = el.dataset.symbol || el.dataset.next || el.dataset.act || el.id;
   let name = el.textContent.trim().toLowerCase();
-  let key =
-    name === "cancel"
+  let key = name.startsWith("it panel")
+    ? "panel"
+    : name === "cancel"
       ? "close"
       : {
           approve: "done",
@@ -147,8 +154,8 @@ function dest(r, entry = false) {
 }
 export function launch(d) {
   returnGhost?.remove();
-  fly?.cancel();
-  d.querySelectorAll("button,h3").forEach(decorate);
+  if (!d.open) fly?.cancel();
+  d.querySelectorAll("button,h3,summary[data-symbol]").forEach(decorate);
   if (d.open) {
     if (!quiet())
       d.firstElementChild.animate([{ opacity: 0.3 }, { opacity: 1 }], {

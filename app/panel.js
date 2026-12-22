@@ -94,13 +94,22 @@ export async function panel(request, refresh, code) {
     "Mail & calendar": /EMAIL|GRAPH|^WEEKLY|^DAILY|^WORK|^HOLIDAY|TEST/,
     "Print defaults": /^PRINT/,
   };
+  const symbols = {
+    General: "panel",
+    "Users & permissions": "users",
+    "Filter options": "filter",
+    "Mail & calendar": "mail",
+    "Print defaults": "print",
+  };
   const sections = Object.entries(groups)
     .map(([name, pattern]) => {
       const entries = Object.entries(fields).filter(([key]) =>
         pattern.test(key),
       );
       return entries.length
-        ? "<details><summary>" +
+        ? '<details class="pref"><summary data-symbol="' +
+            symbols[name] +
+            '">' +
             name +
             "</summary>" +
             entries.map(([k, v]) => field(k, v)).join("") +
@@ -118,11 +127,11 @@ export async function panel(request, refresh, code) {
           e(invalidRows.join(", ")) +
           "</p>"
         : "") +
-      "<details open><summary>Service health</summary>" +
+      "<details class=pref open><summary data-symbol=health>Service health</summary>" +
       table(["Service", "Last result"], Object.entries(health)) +
       "<p>Check filter IDs · " +
       (issues.map(e).join(", ") || "No date or cycle flags") +
-      '</p></details><details><summary>Usage · latest 5,000 events</summary><select id="period">' +
+      '</p></details><details class=pref><summary data-symbol=usage>Usage · latest 5,000 events</summary><select id="period">' +
       options([7, 30, 90], 30) +
       '</select> days<div id="usage"></div></details>' +
       sections +

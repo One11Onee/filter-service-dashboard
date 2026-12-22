@@ -1918,3 +1918,73 @@ dialog.modal {
     min-width: 0;
   }
 }
+
+/* Native disclosures retain keyboard and reduced-motion support. */
+dialog .pref {
+  padding: 0 14px;
+  margin: 6px 0;
+  border-radius: 14px;
+}
+dialog .pref[open] {
+  padding-bottom: 12px;
+}
+dialog .pref summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  list-style: none;
+  font-weight: 550;
+}
+dialog .pref summary::-webkit-details-marker {
+  display: none;
+}
+dialog .pref summary .glyph {
+  color: light-dark(#0066cd, #69b5ff);
+  width: 19px;
+  height: 19px;
+  margin: 0;
+  padding: 5px;
+  box-sizing: content-box;
+  border-radius: 9px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+dialog .pref summary::after {
+  content: "";
+  margin-left: auto;
+  margin-right: 4px;
+  width: 7px;
+  height: 7px;
+  border: solid var(--muted);
+  border-width: 1.6px 1.6px 0 0;
+  transform: rotate(45deg);
+}
+dialog .pref[open] summary::after {
+  transform: rotate(135deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog .pref summary::after {
+    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.25, 1);
+  }
+  dialog .pref summary .glyph {
+    transition: scale 130ms ease-out;
+  }
+  dialog .pref summary:active .glyph {
+    scale: 0.9;
+  }
+  @supports (interpolate-size: allow-keywords) {
+    dialog .pref::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      block-size: 0;
+      transition:
+        block-size 240ms cubic-bezier(0.2, 0.76, 0.2, 1),
+        content-visibility 240ms allow-discrete;
+    }
+    dialog .pref[open]::details-content {
+      block-size: auto;
+    }
+  }
+}
+
+.modal-header h3 .glyph,dialog #usage h3 .glyph{margin-right:7px}
