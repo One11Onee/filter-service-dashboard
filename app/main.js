@@ -1,0 +1,738 @@
+import D from "./domain.js";
+import {
+  $,
+  esc,
+  api,
+  fixtures,
+  testProfile,
+  localDay,
+  queue,
+  cache,
+  purgeSnapshots,
+} from "./store.js";
+import { dialog, toast, check, options, input } from "./ui.js";
+import {
+  defaults,
+  metrics,
+  selectRows,
+  paint,
+  printDialog,
+  preparePaper,
+} from "./grid.js";
+import { edit, history as showHistory, actionMenu, operate } from "./editor.js";
+import { panel } from "./panel.js";
+import { filters, expand, motion } from "./interaction.js";
+let p,
+  service,
+  rows = [],
+  visible = [],
+  server = [],
+  f = defaults(),
+  q,
+  key,
+  changes = [],
+  testEvents = [],
+  reading = 0,
+  epoch = 0,
+  as = "";
+const params = new URLSearchParams(location.search);
+const demo = location.protocol === "file:" || params.has("demo");
+const test = () => service === "Test";
+let syncState = "";
+function syncUI(msg = syncState) {
+  syncState = msg;
+  const n = changes.length,
+    seconds = q?.seconds || 0,
+    b = $("sync"),
+    island = $("island");
+  const failed = q?.blocked || msg === "Waiting to sync",
+    saving = msg.startsWith("Saving");
+  const label = failed
+    ? msg
+    : n
+      ? saving
+        ? "Saving " + n + "…"
+        : n +
+          (n === 1 ? " change" : " changes") +
+          (seconds ? " · " + seconds + "s" : " pending")
+      : msg || "Ready";
+  b.hidden = !n;
+  b.disabled = saving;
+  b.textContent = failed ? "Retry" : "Save" + (n ? " (" + n + ")" : "");
+  b.title = label;
+  island.classList.toggle("err", !!failed);
+  island.classList.toggle("syncing", saving || msg.startsWith("Syncing"));
+  if (
+    (!island.classList.contains("expanded") ||
+      island.querySelector("button")) &&
+    $("islandText").textContent !== label
+  )
+    $("islandText").textContent = label;
+}
+setInterval(() => {
+  if (q?.pending || syncState) syncUI();
+}, 500);
+
+const request = (action, data = {}) => {
+  if (test() || demo) throw Error("Test mode is isolated");
+  return api(action, { sheet: service, viewAs: as, ...data });
+};
+let lastInput, lastDay, pendingFrame;
+function updateViewport() {
+  const grid = $("grid");
+  if (!grid.offsetWidth) return;
+  const top = grid.getBoundingClientRect().top;
+  grid.style.setProperty(
+    "--available",
+    Math.max(275, window.innerHeight - top - 36) + "px",
+  );
+}
+const observer = new ResizeObserver(updateViewport);
+for (const el of document.querySelectorAll(
+  "header,#metrics,.controls-bar,#bulk,#notice,#approvalCard",
+))
+  observer.observe(el);
+window.addEventListener("resize", updateViewport);
+function redraw() {
+  p.today = localDay();
+  let predicted = server;
+  try {
+    if (changes.length) predicted = D.apply(server, changes, p).rows;
+  } catch (e) {
+    $("sync").textContent = e.message;
+  }
+  if (predicted !== lastInput || lastDay !== p.today) {
+    rows = predicted.map((r) => D.view(r, p.today));
+    lastInput = predicted;
+    lastDay = p.today;
+  }
+  metrics(rows, f);
+  visible = selectRows(rows, f, $("search").value);
+  const n = paint(visible, f, p);
+  filters(f, p, redraw);
+  $("count").textContent =
+    "Showing " +
+    n +
+    " customer(s) · " +
+    visible.length +
+    " of " +
+    rows.length +
+    " filter(s)";
+  const pending = rows.filter((r) => r.approval === "PENDING_DELETE");
+  $("approvalCard").hidden = !pending.length || !p.senior || !p.canEdit;
+  $("approvalCard").innerHTML =
+    "<b>Pending Deletion Approvals</b>" +
+    pending
+      .map(
+        (r) =>
+          '<p data-id="' +
+          esc(r.id) +
+          '">' +
+          esc(r.name) +
+          " · " +
+          esc(r.item) +
+          ' <button class="success" data-act="approve">Approve</button> <button class="danger" data-act="reject">Reject</button></p>',
+      )
+      .join("");
+  $("bulk").hidden = !f.select;
+  $("bulk").innerHTML =
+    "<b>" +
+    f.selected.size +
+    " selected</b> " +
+    ["All visible", "Notify", "Confirm", "Snooze", "Cancel"]
+      .map((s) => "<button>" + s + "</button>")
+      .join(" ");
+}
+function notice(force = false) {
+  if (service === "TEST" && !p.dataWarning)
+    p.dataWarning = "Read only. TEST data and settings cannot be changed here.";
+  if (p.dataWarning) {
+    $("notice").hidden = false;
+    $("notice").textContent = p.dataWarning;
+    $("updates").hidden = true;
+    return;
+  }
+  const k = "read:" + p.email;
+  $("updates").hidden = !p.notice;
+  $("notice").hidden =
+    !p.notice || (!force && localStorage.getItem(k) === p.notice);
+  $("notice").innerHTML = esc(p.notice) + " <button>Got it</button>";
+  $("notice").querySelector("button").onclick = () => {
+    localStorage.setItem(k, p.notice);
+    $("notice").hidden = true;
+  };
+}
+function show() {
+  $("workspace").hidden = false;
+  $("welcome").hidden = true;
+  $("user").textContent = p.actor + (service === "TEST" ? " · TEST" : "");
+  $("addNewBtnText").textContent = test()
+    ? "Add New (Sample)"
+    : "Add New (" + service + ")";
+  $("usageMultiSelect").hidden = p.green;
+  $("appToolbar").hidden = false;
+  $("panel").hidden = !p.it;
+  $("audit").hidden = !p.senior;
+  $("as").hidden = !p.admin || test() || service === "TEST";
+  $("select").hidden = $("add").hidden = !p.canEdit;
+  $("service").value = service;
+  document.body.classList.toggle("testing", test() || service === "TEST");
+  $("user").title = "v2.0.0-beta.3";
+  notice();
+  redraw();
+}
+function reset() {
+  f = defaults();
+  $("search").value = "";
+  $("collapse").textContent = "Collapse All";
+}
+async function load(target) {
+  if (q?.pending) throw Error("Finish syncing before switching");
+  $("service").disabled = true;
+  const id = ++epoch;
+  $("island").classList.remove("expanded");
+  $("islandText").textContent = "Ready";
+  reset();
+  changes = [];
+  server = [];
+  service = target;
+  q = null;
+  p = null;
+  syncUI("");
+  $("workspace").hidden = true;
+  $("appToolbar").hidden = true;
+  $("welcome").hidden = false;
+  $("welcome").textContent = "Welcome";
+  if (test()) {
+    $("service").disabled = false;
+    p = {
+      ...testProfile,
+      service: "Test",
+      dataWarning:
+        "Sample data only. Changes reset on reload. No Sheets or email connection.",
+    };
+    server = fixtures();
+    testEvents = [];
+    show();
+    return;
+  }
+  syncUI("Syncing…");
+  let session = await request("session", { sheet: target || undefined });
+  const requested = target;
+  if (id !== epoch) return;
+  target =
+    target ||
+    localStorage.getItem("last:" + session.email + ":" + session.role);
+  service = session.sheets.includes(target) ? target : session.sheets[0];
+  if (
+    service &&
+    service !== requested &&
+    (requested || (service !== "RED" && !session.previewReadOnly))
+  ) {
+    session = await request("session", { sheet: service });
+    if (id !== epoch) return;
+    if (!session.sheets.includes(service)) throw Error("No service access");
+  }
+  localStorage.setItem("last:" + session.email + ":" + session.role, service);
+  if (!service) throw Error("No service access");
+  p = { ...session, green: service === "GREEN", service };
+  $("service").innerHTML = options(p.sheets, service);
+  for (const opt of $("service").options) {
+    const v = opt.value;
+    opt.textContent =
+      { RED: "RED: Water Filter Service", GREEN: "GREEN: Itsaso Filter" }[v] ||
+      v;
+    opt.value = v;
+  }
+  $("as").innerHTML = options(
+    ["IT", "ADMIN_A", "ADMIN_H", "ADMIN_L", "BOSS"],
+    as || "IT",
+  );
+  $("appToolbar").hidden = false;
+  $("panel").hidden = !p.it;
+  $("audit").hidden = $("as").hidden = true;
+  $("user").textContent = p.actor;
+  key = [p.email, p.role, service].join(":");
+  const snapshot = await cache("snapshot:" + key);
+  if (id !== epoch) return;
+  if (service === "TEST") p.canEdit = false;
+  if (snapshot) {
+    server = snapshot;
+    show();
+  }
+  q = queue(
+    "queue:" + key,
+    (b) => request("save", b),
+    (msg, ops) => {
+      if (id !== epoch) return;
+      const completed = syncState.startsWith("Saving") && !msg && !ops.length;
+      changes = ops;
+      syncUI(msg);
+      if (completed) toast("✓ All changes saved");
+      redraw();
+    },
+    async (reply) => {
+      reading++;
+      if (reply.reload) server = (await request("read")).rows;
+      else {
+        const map = new Map(server.map((r) => [r.id, r]));
+        reply.delta.forEach((r) => map.set(r.id, r));
+        server = [...map.values()].filter((r) => p.senior || !r.archived);
+      }
+      await cache("snapshot:" + key, server);
+    },
+    () => p.autosave,
+  );
+  if (p.canEdit && service !== "TEST") await q.restore();
+  $("service").disabled = false;
+  if (!q.pending) await refresh();
+  else if (!snapshot) {
+    const actual = await request("read");
+    if (id === epoch && !server.length) {
+      server = actual.rows;
+      show();
+    }
+  }
+}
+async function refresh() {
+  if (test()) {
+    show();
+    toast("Test · Simulated data");
+    return;
+  }
+  if (q?.pending) {
+    if (
+      q.blocked &&
+      confirm(
+        "Save rejected: " +
+          syncState +
+          " · Discard unsynced changes and reload? Cancel keeps them for retry.",
+      )
+    )
+      await q.discard();
+    else return q.retry();
+  }
+  const seq = ++reading,
+    id = epoch;
+  syncUI("Syncing…");
+  const result = await request("read");
+  if (seq !== reading || id !== epoch || q.pending) return;
+  p = { ...result.profile, green: service === "GREEN", service };
+  if (service === "TEST") p.canEdit = false;
+  server = result.rows;
+  await cache("snapshot:" + key, p.dataWarning ? null : server);
+  if (id !== epoch) return;
+  syncUI("");
+  show();
+}
+async function save(ops) {
+  if (!p?.canEdit) throw Error("Read only");
+  if (test()) {
+    const testEpoch = epoch,
+      previous = server,
+      oldCount = testEvents.length,
+      result = D.apply(server, ops, p);
+    server = result.rows;
+    testEvents.push(
+      ...result.changes.map((x) => ({
+        ...x.after,
+        actor: p.actor,
+        type: x.type,
+        source: "Test",
+        time: localDay(),
+      })),
+    );
+    f.selected.clear();
+    f.select = false;
+    redraw();
+    toast("Test only · " + ops.length + " changes", () => {
+      if (epoch !== testEpoch) return;
+      server = previous;
+      testEvents.length = oldCount;
+      redraw();
+    });
+    return;
+  }
+  if (!q) throw Error("Wait for sync");
+  if (
+    ops.some(
+      (x) =>
+        x.base &&
+        !server.some((r) => r.id === x.base.id && r.cid === x.base.cid),
+    )
+  )
+    throw Error("Wait for new records to sync");
+  D.apply(server, [...changes, ...ops], p);
+  f.selected.clear();
+  f.select = false;
+  const stamp = epoch,
+    ticket = await q.push(ops);
+  toast(changes.length + " pending · saved on device", async () => {
+    if (stamp !== epoch) throw Error("Return to the original service");
+    if (await q.cancel(ticket)) return toast("Change removed");
+    if (q.blocked) throw Error("Resolve sync first");
+    await q.push([
+      { type: "reverse", target: ticket.batch, group: ticket.ops[0].group },
+    ]);
+    toast("Undo queued");
+  });
+}
+function commit(ops) {
+  const group = crypto.randomUUID();
+  return save(ops.map((o) => ({ ...o, group })));
+}
+async function act(type, r) {
+  if (type === "toggle") {
+    const closed = !f.collapsed.has(r.cid);
+    if (closed) f.collapsed.add(r.cid);
+    else f.collapsed.delete(r.cid);
+    const body = $("grid").querySelector(
+      'tbody[data-cid="' + CSS.escape(r.cid) + '"]',
+    );
+    if (body) expand([body], closed);
+    $("collapse").textContent = $("grid").querySelector(
+      "tbody:not(.is-collapsed) .group-parent-row",
+    )
+      ? "Collapse All"
+      : "Expand All";
+    return;
+  }
+  if (type === "group") {
+    const group = visible.filter((x) => x.cid === r.cid && !x.archived);
+    const remove = group.every((x) => f.selected.has(x.id));
+    for (const x of group)
+      if (remove) f.selected.delete(x.id);
+      else f.selected.add(x.id);
+    return redraw();
+  }
+  if (type === "more") return actionMenu(r, p, act);
+  if (type === "note" || type === "edit")
+    return edit(rows, p, commit, r, type === "note");
+  if (type === "history")
+    return showHistory(
+      test()
+        ? testEvents.filter((x) => x.cid === r.cid).reverse()
+        : (await request("history", { cid: r.cid })).events,
+    );
+  return operate(type, [r], commit);
+}
+function filter() {
+  const get = (k) => [...new Set(rows.map((r) => r[k]).filter(Boolean))].sort();
+  dialog(
+    "Filters",
+    D.statuses
+      .map((x, i) =>
+        i === 3 && !p.senior ? "" : check("s" + i, x, f.status.includes(i)),
+      )
+      .join("") +
+      ["notified", ...(p.green ? [] : ["usage"])]
+        .map(
+          (k) =>
+            "<label>" +
+            k +
+            '<select name="' +
+            k +
+            '">' +
+            options(["All", "Yes", "No"], f[k]) +
+            "</select></label>",
+        )
+        .join("") +
+      (p.green
+        ? ""
+        : '<label>Model<select name="model">' +
+          options(["", ...get("item")], f.model) +
+          "</select></label>") +
+      '<label>Days<select name="cycles">' +
+      options(["", ...get("days")], f.cycles) +
+      "</select></label>",
+    "Apply",
+    (d) => {
+      f.status = D.statuses.map((_, i) => i).filter((i) => d.has("s" + i));
+      for (const k of ["usage", "notified", "model", "cycles"])
+        if (d.has(k)) f[k] = d.get(k);
+      f.approval = false;
+      redraw();
+    },
+  );
+}
+function handlers() {
+  $("service").onchange = (ev) => {
+    const target = ev.target.value;
+    ev.target.value = service;
+    load(target);
+  };
+  $("as").onchange = (ev) => {
+    if (q?.pending) {
+      ev.target.value = as || "IT";
+      return toast("Wait for sync");
+    }
+    as = ev.target.value;
+    load(service);
+  };
+  $("sync").onclick = $("refresh").onclick = () => {
+    motion(
+      $("refresh").querySelector("svg"),
+      [{ transform: "rotate(-270deg)" }, { transform: "none" }],
+      370,
+    );
+    return refresh();
+  };
+  $("updates").onclick = () => notice(true);
+  $("search").placeholder = "Search customer, remark, ID…";
+  $("search").oninput = () => {
+    f.selected.clear();
+    cancelAnimationFrame(pendingFrame);
+    pendingFrame = requestAnimationFrame(() => {
+      if (p) redraw();
+    });
+  };
+  $("reset").onclick = () => {
+    reset();
+    redraw();
+  };
+  $("select").onclick = () => {
+    f.select = !f.select;
+    f.selected.clear();
+    redraw();
+  };
+  $("collapse").onclick = () => {
+    const fold = $("collapse").textContent === "Collapse All";
+    const groups = [...$("grid").querySelectorAll(".group-parent-row")].map(
+      (x) => x.parentNode,
+    );
+    for (const body of groups)
+      if (fold) f.collapsed.add(body.dataset.cid);
+      else f.collapsed.delete(body.dataset.cid);
+    expand(groups, fold);
+    $("collapse").textContent = fold ? "Expand All" : "Collapse All";
+  };
+  $("filters").onclick = filter;
+  $("add").onclick = () => edit(rows, p, commit);
+  $("print").onclick = () => printDialog(rows, p);
+  window.onbeforeprint = () => {
+    if (p && !$("paper").dataset.custom) preparePaper(rows, p);
+  };
+  window.onafterprint = () => {
+    delete $("paper").dataset.custom;
+  };
+  $("panel").onclick = () =>
+    panel(
+      test()
+        ? async () => ({
+            fields: {
+              MODE: "Normal",
+              AUTOSAVE_SECONDS: "10",
+              PRINT: "0,1",
+              OPTIONS_RED_FILTER: "Carbon:180,RO:365,Sediment:90",
+              ROLE_ADMIN_A: "admin@example.invalid",
+              WEEKLY_ENABLED: "FALSE",
+              WEEKLY_DAY: "1",
+              HOLIDAY_EXTRA: "",
+            },
+            health: { Data: "Sample records in this tab", Email: "Disabled" },
+            issues: [],
+            events: testEvents,
+          })
+        : request,
+      refresh,
+      test() ? "Sample" : service,
+    );
+  $("audit").onclick = async () =>
+    showHistory(
+      test() ? [...testEvents].reverse() : (await request("audit")).events,
+    );
+  $("metrics").onclick = (ev) => {
+    const b = ev.target.closest("[data-k]");
+    if (!b) return;
+    const i = +b.dataset.k;
+    f.approval = i === 4 && !f.approval;
+    f.status =
+      i < 3 && !(f.status.length === 1 && f.status[0] === i) ? [i] : [0, 1, 2];
+    f.sort = i === 5 ? "late" : "cid";
+    f.dir = i === 5 ? -1 : 1;
+    f.selected.clear();
+    redraw();
+  };
+  $("approvalCard").onclick = $("grid").onclick = (ev) => {
+    const el = ev.target.closest("button,input,th,[data-act]") || ev.target;
+    if (el.dataset.sort) {
+      f.dir = el.dataset.sort === f.sort ? -f.dir : 1;
+      f.sort = el.dataset.sort;
+      const top = new Map(
+        [...$("grid").querySelectorAll("tbody")].map((b) => [
+          b,
+          b.getBoundingClientRect().top,
+        ]),
+      );
+      redraw();
+      for (const [b, y] of top) {
+        let rect = b.getBoundingClientRect(),
+          dy = y - rect.top;
+        if (dy && rect.bottom > 0 && rect.top < innerHeight)
+          motion(
+            b,
+            [{ transform: "translateY(" + dy + "px)" }, { transform: "none" }],
+            310,
+          );
+      }
+      return;
+    }
+    if (el.dataset.pick) {
+      el.checked
+        ? f.selected.add(el.dataset.pick)
+        : f.selected.delete(el.dataset.pick);
+      $("bulk").querySelector("b").textContent = f.selected.size + " selected";
+      return;
+    }
+    if (el.dataset.act)
+      act(
+        el.dataset.act,
+        rows.find((r) => r.id === el.closest("[data-id]").dataset.id),
+      );
+  };
+  $("bulk").onclick = (ev) => {
+    if (ev.target.tagName !== "BUTTON") return;
+    const label = ev.target.textContent;
+    if (label === "Cancel") {
+      f.select = false;
+      f.selected.clear();
+      return redraw();
+    }
+    if (label === "All visible") {
+      f.selected = new Set(visible.filter((r) => !r.archived).map((r) => r.id));
+      return redraw();
+    }
+    return operate(
+      label.toLowerCase(),
+      visible.filter((r) => f.selected.has(r.id)),
+      commit,
+    );
+  };
+  for (const [id, k, vals] of [
+    ["theme", "theme", ["auto", "dark", "light"]],
+    ["fold", "density", ["auto", "compact", "slim", "standard"]],
+  ]) {
+    const root = document.documentElement;
+    const update = () => {
+      if (k === "theme") {
+        $("themeText").textContent = {
+          auto: "Auto",
+          dark: "Dark",
+          light: "Light",
+        }[root.dataset[k] || "auto"];
+        if (root.dataset[k] === "auto") delete root.dataset.theme;
+      }
+    };
+    root.dataset[k] = localStorage[k] || "auto";
+    update();
+    $(id).onclick = () => {
+      root.dataset[k] = localStorage[k] =
+        vals[(vals.indexOf(localStorage[k] || "auto") + 1) % vals.length];
+      update();
+    };
+  }
+  $("logout").onclick = async () => {
+    if (q?.pending) return toast("Sync changes first");
+    await purgeSnapshots();
+    for (const k of Object.keys(localStorage))
+      if (k.startsWith("wf_") || k.startsWith("read:"))
+        localStorage.removeItem(k);
+    if (demo) location.reload();
+    else location.href = "/cdn-cgi/access/logout";
+  };
+  window.onbeforeunload = (e) => {
+    if (q?.pending) {
+      e.preventDefault();
+      e.returnValue = true;
+    }
+  };
+  window.ononline = () => q?.retry();
+  window.onkeydown = (e) => {
+    if (
+      e.key === "Enter" &&
+      p?.canEdit &&
+      !$("modal").open &&
+      e.target === document.body
+    ) {
+      e.preventDefault();
+      $("add").click();
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p" && p) {
+      e.preventDefault();
+      $("print").click();
+    }
+  };
+}
+async function mail() {
+  const type = params.get("action"),
+    id = params.get("id"),
+    rev = params.get("rev");
+  service = params.get("sheet");
+  const { row, profile } = await request("link", { id, rev, type });
+  const label = type === "notify" ? "Mark as notified" : "Confirm replacement";
+  $("welcome").innerHTML =
+    "<h2>" +
+    esc(row.name) +
+    "</h2><p>" +
+    esc(row.item) +
+    " · " +
+    row.days +
+    " days</p>";
+  const batch = crypto.randomUUID();
+  dialog(
+    label,
+    "<h3>" +
+      esc(row.name) +
+      "</h3><p>" +
+      esc(row.item) +
+      " · " +
+      row.days +
+      " days</p>" +
+      (type === "confirm"
+        ? input(
+            "date",
+            "Confirmation date",
+            profile.today,
+            "date",
+            'required max="' + profile.today + '"',
+          )
+        : ""),
+    label,
+    async (data) => {
+      await request("save", {
+        source: "Email",
+        batch,
+        ops: [{ type, id, base: row, date: data.get("date") }],
+      });
+      $("welcome").innerHTML =
+        "<h2>Updated successfully</h2><p>You can close this tab.</p>";
+    },
+  );
+}
+function error(e) {
+  toast(e.message);
+  if (!$("welcome").hidden) {
+    $("welcome").textContent = e.message;
+    if (!demo && !params.has("action")) {
+      const link = document.createElement("a");
+      link.href = "?demo";
+      link.textContent = "Open sample dashboard (no connection)";
+      $("welcome").append(document.createElement("br"), link);
+    }
+  }
+}
+window.onunhandledrejection = (e) => error(e.reason);
+window.onerror = (msg) => toast(String(msg));
+handlers();
+if (!demo && params.has("action")) mail().catch(error);
+else {
+  if (demo) {
+    $("service").innerHTML = "<option value=Test>Sample</option>";
+    $("logout").title = "Reset offline demo";
+  }
+  load(demo ? "Test" : null).catch(error);
+  setInterval(() => {
+    if (!document.hidden && !test() && q && !q.pending && p && !$("modal").open)
+      refresh().catch(error);
+  }, 60000);
+}

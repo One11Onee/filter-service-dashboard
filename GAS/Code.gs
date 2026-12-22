@@ -1,44 +1,17 @@
-/**
- * Code.gs - Apple-Aligned Desktop Edition + Compatible CodePoint Emoji + Test Mode Enabled
- */
-
-const MAIL_TEST_MODE = false; // Enabled for testing; set to false for production
 const SECRET_WARN_DAYS = 30;
 const FALLBACK_MAX_BYTES = 175000; // Only used when falling back to MailApp
 
-const GAS_PROJECT_SETTINGS_URL = "https://script.google.com/u/0/home/projects/1QZGZuhuGlPVixUbUVIqqWWuo9SOr3RQitvzCZ_Hl9ETPvfgniErJj_6m/settings";
-const ENTRA_CREDENTIALS_URL = "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationMenuBlade/~/Credentials/appId/f8800eba-1305-4266-90eb-3f20101cbadf/objectId/c3423aba-88e2-4baa-a2a7-37f1037e7860/isMSAApp~/false/defaultBlade/Overview/appSignInAudience/AzureADMyOrg/servicePrincipalCreated~/true";
+const GAS_PROJECT_SETTINGS_URL = "https://script.google.com/";
+const ENTRA_CREDENTIALS_URL = "https://entra.microsoft.com/";
 
 const EMOJI = {
-  redDrop: String.fromCodePoint(0x1F4A7),               // 💧
-  chart: String.fromCodePoint(0x1F4CA),                 // 📊
-  warn: String.fromCodePoint(0x26A0, 0xFE0F),           // ⚠️ (high compatibility across Gmail/Outlook/Apple)
-  key: String.fromCodePoint(0x1F511),                   // 🔑
-  bell: String.fromCodePoint(0x1F514),                  // 🔔
-  check: String.fromCodePoint(0x2713)                   // ✓
+  redDrop: String.fromCodePoint(0x1f4a7), // 💧
+  chart: String.fromCodePoint(0x1f4ca), // 📊
+  warn: String.fromCodePoint(0x26a0, 0xfe0f), // ⚠️ (high compatibility across Gmail/Outlook/Apple)
+  key: String.fromCodePoint(0x1f511), // 🔑
+  bell: String.fromCodePoint(0x1f514), // 🔔
+  check: String.fromCodePoint(0x2713), // ✓
 };
-
-function sendDailyFilterEmails() {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
-
-  try {
-    const redSs = SpreadsheetApp.getActiveSpreadsheet();
-    const redConfig = readConfigMap_(redSs);
-
-    checkSecretExpiration_(redSs, redConfig);
-    processSingleSheetReminder_(redSs, redConfig, "RED");
-
-    const greenId = extractSpreadsheetId_(redConfig["GREEN_SHEET_ID"]);
-    if (greenId) {
-      const greenSs = SpreadsheetApp.openById(greenId);
-      const greenConfig = readConfigMap_(greenSs);
-      processSingleSheetReminder_(greenSs, greenConfig, "GREEN");
-    }
-  } finally {
-    lock.releaseLock();
-  }
-}
 
 function checkSecretExpiration_(ss, config) {
   const props = PropertiesService.getScriptProperties();
@@ -50,22 +23,39 @@ function checkSecretExpiration_(ss, config) {
 
   const tz = Session.getScriptTimeZone();
   const now = new Date();
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const expStart = new Date(expDate.getFullYear(), expDate.getMonth(), expDate.getDate()).getTime();
+  const todayStart = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
+  const expStart = new Date(
+    expDate.getFullYear(),
+    expDate.getMonth(),
+    expDate.getDate(),
+  ).getTime();
   const daysLeft = Math.floor((expStart - todayStart) / 86400000);
 
   if (daysLeft <= SECRET_WARN_DAYS) {
     const itRecipients = splitEmails_(config["ROLE_IT"] || config["TO_EMAIL"]);
     if (itRecipients.length === 0) return;
 
-    const ccList = MAIL_TEST_MODE ? [] : ["lai@sqrtone.com"];
+    const ccList = [];
     const expStr = Utilities.formatDate(expDate, tz, "yyyy-MM-dd");
-    const twoYearsLater = new Date(now.getFullYear() + 2, now.getMonth(), now.getDate());
-    const suggestedExpiryStr = Utilities.formatDate(twoYearsLater, tz, "yyyy-MM-dd");
+    const twoYearsLater = new Date(
+      now.getFullYear() + 2,
+      now.getMonth(),
+      now.getDate(),
+    );
+    const suggestedExpiryStr = Utilities.formatDate(
+      twoYearsLater,
+      tz,
+      "yyyy-MM-dd",
+    );
 
-    const subject = daysLeft < 0
-      ? `${EMOJI.warn} MS Graph Client Secret EXPIRED (${expStr})`
-      : `${EMOJI.key} MS Graph Client Secret Expires in ${daysLeft}d (${expStr})`;
+    const subject =
+      daysLeft < 0
+        ? `${EMOJI.warn} MS Graph Client Secret EXPIRED (${expStr})`
+        : `${EMOJI.key} MS Graph Client Secret Expires in ${daysLeft}d (${expStr})`;
 
     const body = `
       <div style="font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Arial,sans-serif;background:#f2f2f7;padding:12px;color:#1c1c1e;">
@@ -102,11 +92,18 @@ function checkSecretExpiration_(ss, config) {
         </table>
       </div>
     `;
-    dispatchEmailWithFallback_(ss, itRecipients, ccList, subject, body, "SECRET_ALERT");
+    dispatchEmailWithFallback_(
+      ss,
+      itRecipients,
+      ccList,
+      subject,
+      body,
+      "SECRET_ALERT",
+    );
   }
 }
 
-function processSingleSheetReminder_(ss, config, fallbackCode) {
+function processSingleSheetReminder_(ss, config, fallbackCode, testTo) {
   const sheet = ss.getSheetByName("Sheet 1");
   if (!sheet) throw new Error(`Sheet 1 not found in ${ss.getName()}`);
 
@@ -114,19 +111,33 @@ function processSingleSheetReminder_(ss, config, fallbackCode) {
   const lastCol = sheet.getLastColumn();
   if (lastRow < 2) return;
 
-  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(h => String(h || "").trim());
+  const headers = sheet
+    .getRange(1, 1, 1, lastCol)
+    .getValues()[0]
+    .map((h) => String(h || "").trim());
   const colMap = buildHeaderIndexMap_(headers);
   const rows = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
 
   const tz = Session.getScriptTimeZone();
   const now = new Date();
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const todayStart = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
 
-  const sheetCode = String(config["SHEET_CODE"] || fallbackCode).trim().toUpperCase();
+  const sheetCode = String(config["SHEET_CODE"] || fallbackCode)
+    .trim()
+    .toUpperCase();
   const sheetLabel = String(
-    config["SHEET_LABEL"] || (sheetCode === "RED" ? "Water Filter Service" : "Itsaso Filter Service")
+    config["SHEET_LABEL"] ||
+      (sheetCode === "RED" ? "Water Filter Service" : "Itsaso Filter Service"),
   ).trim();
-  const webAppUrl = ScriptApp.getService().getUrl();
+  const webAppUrl =
+    String(config.DASHBOARD_URL || "")
+      .split("?")[0]
+      .replace(/\/$/, "") + "/";
+  Domain.check(/^https:\/\//.test(webAppUrl), "Set DASHBOARD_URL");
 
   const pendingItems = [];
   let overdueCount = 0;
@@ -140,18 +151,24 @@ function processSingleSheetReminder_(ss, config, fallbackCode) {
     const name = String(getVal_(r, colMap, ["Name"]) || "").trim();
     const rawStatus = String(getVal_(r, colMap, ["Status"]) || "").trim();
     const notifiedVal = getVal_(r, colMap, ["Notification Status"]);
-    const notified = (notifiedVal === true || String(notifiedVal).toUpperCase() === "TRUE");
+    const notified =
+      notifiedVal === true || String(notifiedVal).toUpperCase() === "TRUE";
 
     if (!name || !rawStatus) continue;
+    const snooze = asDay_(getVal_(r, colMap, ["Snooze Until"]));
+    if (snooze && snooze > day_()) continue;
     if (rawStatus.toUpperCase() === "ARCHIVED") continue;
 
     if (sheetCode === "RED") {
       const usageVal = getVal_(r, colMap, ["Machine Usage", "Machine usage"]);
-      const inUse = (usageVal === true || String(usageVal).toUpperCase() === "TRUE");
+      const inUse =
+        usageVal === true || String(usageVal).toUpperCase() === "TRUE";
       if (!inUse) continue;
     }
 
-    const lastChangedDate = parseValidDate_(getVal_(r, colMap, ["Last Changed Date"]));
+    const lastChangedDate = parseValidDate_(
+      getVal_(r, colMap, ["Last Changed Date"]),
+    );
     const cycleDays = Number(getVal_(r, colMap, ["Change Cycle (Days)"]));
     let nextDateObj = parseValidDate_(getVal_(r, colMap, ["Next Change Date"]));
 
@@ -159,21 +176,34 @@ function processSingleSheetReminder_(ss, config, fallbackCode) {
       nextDateObj = computeNextChangeDate_(lastChangedDate, cycleDays);
     }
 
-    const effectiveStatus = computeEffectiveStatus_(rawStatus, nextDateObj, todayStart);
-    const isTarget = (effectiveStatus === "Pending Notification" || effectiveStatus === "REPLACEMENT REQUIRED");
+    const effectiveStatus = computeEffectiveStatus_(
+      rawStatus,
+      nextDateObj,
+      todayStart,
+    );
+    const isTarget =
+      effectiveStatus === "Pending Notification" ||
+      effectiveStatus === "REPLACEMENT REQUIRED";
 
     if (isTarget && !notified) {
-      const idVal = getVal_(r, colMap, ["第 1 列", "ID", "No.", ""]);
-      const extraInfo = String(getVal_(r, colMap, ["Filter / Service Name", "Phone Number"]) || "").trim();
+      const idVal = getVal_(r, colMap, ["Filter ID"]);
+      if (!idVal) throw Error("Run numbering migration first");
+      const extraInfo = String(
+        getVal_(r, colMap, ["Filter / Service Name", "Phone Number"]) || "",
+      ).trim();
 
       let dueStr = "-";
       let sortTs = Number.MAX_SAFE_INTEGER;
       let overdueDays = 0;
-      const isUrgent = (effectiveStatus === "REPLACEMENT REQUIRED");
+      const isUrgent = effectiveStatus === "REPLACEMENT REQUIRED";
 
       if (nextDateObj) {
         dueStr = Utilities.formatDate(nextDateObj, tz, "dd MMM yy");
-        const dueStart = new Date(nextDateObj.getFullYear(), nextDateObj.getMonth(), nextDateObj.getDate()).getTime();
+        const dueStart = new Date(
+          nextDateObj.getFullYear(),
+          nextDateObj.getMonth(),
+          nextDateObj.getDate(),
+        ).getTime();
         sortTs = dueStart;
         if (isUrgent && todayStart > dueStart) {
           overdueDays = Math.floor((todayStart - dueStart) / 86400000);
@@ -185,14 +215,15 @@ function processSingleSheetReminder_(ss, config, fallbackCode) {
       else dueSoonCount++;
 
       pendingItems.push({
-        id: (idVal !== "" && idVal !== null) ? idVal : (rowNum - 1),
+        id: idVal !== "" && idVal !== null ? idVal : rowNum - 1,
         name: name,
         extraInfo: extraInfo,
+        revision: String(getVal_(r, colMap, ["Revision"]) || "initial"),
         dueStr: dueStr,
         sortTs: sortTs,
         status: effectiveStatus,
         overdueDays: overdueDays,
-        isUrgent: isUrgent
+        isUrgent: isUrgent,
       });
     }
   }
@@ -203,13 +234,16 @@ function processSingleSheetReminder_(ss, config, fallbackCode) {
     return a.sortTs - b.sortTs;
   });
 
-  const dashboardUrl = String(config["DASHBOARD_URL"] || "https://itsaso.sqrtone.com").trim();
+  const dashboardUrl = String(
+    config["DASHBOARD_URL"] || "https://itsaso.sqrtone.com",
+  ).trim();
   const dateStamp = Utilities.formatDate(now, tz, "dd MMM yyyy");
-  const titleEmoji = (sheetCode === "RED") ? EMOJI.redDrop : EMOJI.chart;
+  const titleEmoji = sheetCode === "RED" ? EMOJI.redDrop : EMOJI.chart;
 
-  const subject = (pendingItems.length === 0)
-    ? `${titleEmoji} ${sheetLabel} · All Clear (${dateStamp})`
-    : `${titleEmoji} ${sheetLabel} · ${overdueCount} Overdue, ${dueSoonCount} Due Soon (${dateStamp})`;
+  const subject =
+    pendingItems.length === 0
+      ? `${titleEmoji} ${sheetLabel} · All Clear (${dateStamp})`
+      : `${titleEmoji} ${sheetLabel} · ${overdueCount} Overdue, ${dueSoonCount} Due Soon (${dateStamp})`;
 
   const fullHtml = buildAppleAlignedReminderHtml_({
     sheetCode: sheetCode,
@@ -222,7 +256,7 @@ function processSingleSheetReminder_(ss, config, fallbackCode) {
     maxOverdueDays: maxOverdueDays,
     dashboardUrl: dashboardUrl,
     webAppUrl: webAppUrl,
-    maxItemsPerCol: null
+    maxItemsPerCol: null,
   });
 
   const compactFallbackHtml = buildAppleAlignedReminderHtml_({
@@ -237,16 +271,28 @@ function processSingleSheetReminder_(ss, config, fallbackCode) {
     dashboardUrl: dashboardUrl,
     webAppUrl: webAppUrl,
     maxItemsPerCol: 25,
-    truncatedNote: "Compact fallback view: showing top 25 per column. Open Dashboard for full list."
+    truncatedNote:
+      "Compact fallback view: showing top 25 per column. Open Dashboard for full list.",
   });
 
-  const toList = splitEmails_(config["TO_EMAIL"]);
-  const ccList = MAIL_TEST_MODE ? [] : splitEmails_(config["CC_EMAILS"]);
-  if (toList.length === 0) {
-    throw new Error(`No TO_EMAIL configured in IT_Config for ${sheetCode}`);
-  }
-
-  dispatchEmailWithFallback_(ss, toList, ccList, subject, fullHtml, sheetCode, compactFallbackHtml);
+  const global = readConfigMap_(getTargetSpreadsheet_("RED"));
+  const excluded = splitEmails_(
+    [global.ROLE_BOSS, global.WEEKLY_TO].filter(Boolean).join(","),
+  ).map((x) => x.toLowerCase());
+  const allowed = (x) => !excluded.includes(x.toLowerCase());
+  const toList = splitEmails_(config.TO_EMAIL).filter(allowed);
+  const ccList = splitEmails_(config.CC_EMAILS).filter(allowed);
+  if (!toList.length && ccList.length) toList.push(ccList.shift());
+  dispatchEmailWithFallback_(
+    ss,
+    toList,
+    ccList,
+    subject,
+    fullHtml,
+    sheetCode,
+    compactFallbackHtml,
+    testTo,
+  );
 }
 
 function buildAppleAlignedReminderHtml_(ctx) {
@@ -270,10 +316,14 @@ function buildAppleAlignedReminderHtml_(ctx) {
     `;
   }
 
-  const overdueAll = ctx.pendingItems.filter(x => x.isUrgent);
-  const dueSoonAll = ctx.pendingItems.filter(x => !x.isUrgent);
-  const overdueList = ctx.maxItemsPerCol ? overdueAll.slice(0, ctx.maxItemsPerCol) : overdueAll;
-  const dueSoonList = ctx.maxItemsPerCol ? dueSoonAll.slice(0, ctx.maxItemsPerCol) : dueSoonAll;
+  const overdueAll = ctx.pendingItems.filter((x) => x.isUrgent);
+  const dueSoonAll = ctx.pendingItems.filter((x) => !x.isUrgent);
+  const overdueList = ctx.maxItemsPerCol
+    ? overdueAll.slice(0, ctx.maxItemsPerCol)
+    : overdueAll;
+  const dueSoonList = ctx.maxItemsPerCol
+    ? dueSoonAll.slice(0, ctx.maxItemsPerCol)
+    : dueSoonAll;
 
   const renderColumnRows = (list, isRed) => {
     if (!list || list.length === 0) {
@@ -291,19 +341,22 @@ function buildAppleAlignedReminderHtml_(ctx) {
     const border = isRed ? "#ffd6d6" : "#fde68a";
     const tagColor = isRed ? "#d70015" : "#b25000";
 
-    return list.map(item => {
-      const tagText = isRed
-        ? (item.overdueDays > 0 ? `${item.overdueDays}d overdue` : "Overdue")
-        : "Due Soon";
+    return list
+      .map((item) => {
+        const tagText = isRed
+          ? item.overdueDays > 0
+            ? `${item.overdueDays}d overdue`
+            : "Overdue"
+          : "Due Soon";
 
-      const notifiedUrl = ctx.webAppUrl
-        ? `${ctx.webAppUrl}?action=markNotified&sheet=${encodeURIComponent(ctx.sheetCode)}&id=${encodeURIComponent(item.id)}`
-        : "#";
-      const doneUrl = ctx.webAppUrl
-        ? `${ctx.webAppUrl}?action=confirmDone&sheet=${encodeURIComponent(ctx.sheetCode)}&id=${encodeURIComponent(item.id)}`
-        : "#";
+        const notifiedUrl = ctx.webAppUrl
+          ? `${ctx.webAppUrl}?action=notify&sheet=${encodeURIComponent(ctx.sheetCode)}&id=${encodeURIComponent(item.id)}&rev=${encodeURIComponent(item.revision)}`
+          : "#";
+        const doneUrl = ctx.webAppUrl
+          ? `${ctx.webAppUrl}?action=confirm&sheet=${encodeURIComponent(ctx.sheetCode)}&id=${encodeURIComponent(item.id)}&rev=${encodeURIComponent(item.revision)}`
+          : "#";
 
-      return `
+        return `
         <tr>
           <td style="padding-bottom:7px;">
             <table width="100%" cellpadding="0" cellspacing="0" style="background:${bg};border:1px solid ${border};border-left:4px solid ${accent};border-radius:10px;padding:8px 11px;">
@@ -326,7 +379,8 @@ function buildAppleAlignedReminderHtml_(ctx) {
           </td>
         </tr>
       `;
-    }).join("");
+      })
+      .join("");
   };
 
   const noteHtml = ctx.truncatedNote
@@ -390,119 +444,6 @@ function buildAppleAlignedReminderHtml_(ctx) {
   `;
 }
 
-function dispatchEmailWithFallback_(ss, toList, ccList, subject, htmlBody, tag, compactFallbackHtml) {
-  const config = readConfigMap_(ss);
-  const enableGraph = String(config["ENABLE_MS_GRAPH"] || "TRUE").trim().toUpperCase() === "TRUE";
-
-  if (enableGraph) {
-    try {
-      sendViaMsGraph_(toList, ccList, subject, htmlBody);
-      Logger.log(`[${tag}] Sent via MS Graph to ${toList.join(", ")}`);
-      return;
-    } catch (err) {
-      Logger.log(`[${tag}] MS Graph failed, falling back to MailApp: ${err.message}`);
-      writeAuditLog_(
-        ss,
-        "SYSTEM",
-        "IT",
-        "-",
-        tag,
-        "GRAPH_FALLBACK",
-        err.message,
-        "MS_GRAPH",
-        "MAIL_APP",
-        "-"
-      );
-    }
-  }
-
-  let fallbackBody = compactFallbackHtml || htmlBody;
-  if (Utilities.newBlob(fallbackBody).getBytes().length > FALLBACK_MAX_BYTES && compactFallbackHtml) {
-    fallbackBody = compactFallbackHtml;
-  }
-
-  const mimeSubject = "=?UTF-8?B?" + Utilities.base64Encode(subject, Utilities.Charset.UTF_8) + "?=";
-  MailApp.sendEmail({
-    to: toList.join(","),
-    cc: ccList.join(","),
-    subject: mimeSubject,
-    htmlBody: fallbackBody
-  });
-  Logger.log(`[${tag}] Sent via MailApp fallback to ${toList.join(", ")}`);
-}
-
-function sendViaMsGraph_(toList, ccList, subject, htmlBody) {
-  const props = PropertiesService.getScriptProperties();
-  const tenantId = String(props.getProperty("MS_TENANT_ID") || "").trim();
-  const clientId = String(props.getProperty("MS_CLIENT_ID") || "").trim();
-  const clientSecret = String(props.getProperty("MS_CLIENT_SECRET") || "").trim();
-  const senderEmail = String(props.getProperty("MS_SENDER_EMAIL") || "").trim();
-
-  if (!tenantId || !clientId || !clientSecret || !senderEmail) {
-    throw new Error("Missing MS Graph Script Properties");
-  }
-
-  const tokenUrl = `https://login.microsoftonline.com/${encodeURIComponent(tenantId)}/oauth2/v2.0/token`;
-  const tokenResp = UrlFetchApp.fetch(tokenUrl, {
-    method: "post",
-    payload: {
-      client_id: clientId,
-      client_secret: clientSecret,
-      scope: "https://graph.microsoft.com/.default",
-      grant_type: "client_credentials"
-    },
-    muteHttpExceptions: true
-  });
-
-  if (tokenResp.getResponseCode() !== 200) {
-    throw new Error(`Token HTTP ${tokenResp.getResponseCode()}: ${tokenResp.getContentText()}`);
-  }
-
-  const accessToken = JSON.parse(tokenResp.getContentText()).access_token;
-
-  // Lightweight E5 developer activity heartbeat (low-frequency read-only Graph calls)
-  try {
-    UrlFetchApp.fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(senderEmail)}?$select=id,displayName`, {
-      headers: { Authorization: "Bearer " + accessToken },
-      muteHttpExceptions: true
-    });
-    UrlFetchApp.fetch("https://graph.microsoft.com/v1.0/organization?$select=id,displayName", {
-      headers: { Authorization: "Bearer " + accessToken },
-      muteHttpExceptions: true
-    });
-  } catch (_) {}
-
-  const sendUrl = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(senderEmail)}/sendMail`;
-
-  const payload = {
-    message: {
-      subject: subject,
-      body: {
-        contentType: "HTML",
-        content: htmlBody
-      },
-      toRecipients: toList.map(addr => ({ emailAddress: { address: addr } })),
-      ccRecipients: ccList.map(addr => ({ emailAddress: { address: addr } }))
-    },
-    saveToSentItems: true
-  };
-
-  const mailResp = UrlFetchApp.fetch(sendUrl, {
-    method: "post",
-    contentType: "application/json",
-    headers: { Authorization: "Bearer " + accessToken },
-    payload: JSON.stringify(payload),
-    muteHttpExceptions: true
-  });
-
-  const code = mailResp.getResponseCode();
-  if (code !== 202 && code !== 200) {
-    throw new Error(`Graph sendMail HTTP ${code}: ${mailResp.getContentText()}`);
-  }
-}
-
-/* ================= Shared Helpers ================= */
-
 function extractSpreadsheetId_(raw) {
   const s = String(raw || "").trim();
   const match = s.match(/\/d\/([a-zA-Z0-9-_]+)/);
@@ -510,10 +451,14 @@ function extractSpreadsheetId_(raw) {
 }
 
 function computeNextChangeDate_(lastChangedDate, cycleDays) {
-  const d = new Date(lastChangedDate.getFullYear(), lastChangedDate.getMonth(), lastChangedDate.getDate());
+  const d = new Date(
+    lastChangedDate.getFullYear(),
+    lastChangedDate.getMonth(),
+    lastChangedDate.getDate(),
+  );
   d.setDate(d.getDate() + Number(cycleDays));
   const day = d.getDay();
-  const isoDay = (day === 0) ? 7 : day;
+  const isoDay = day === 0 ? 7 : day;
   if (isoDay > 5) {
     d.setDate(d.getDate() - (isoDay - 5));
   }
@@ -521,15 +466,23 @@ function computeNextChangeDate_(lastChangedDate, cycleDays) {
 }
 
 function computeEffectiveStatus_(rawStatus, nextDateObj, todayStart) {
-  const upper = String(rawStatus || "").trim().toUpperCase();
+  const upper = String(rawStatus || "")
+    .trim()
+    .toUpperCase();
   if (upper === "ARCHIVED") return "Archived";
   if (!nextDateObj) return rawStatus || "Normal";
 
-  const dueStart = new Date(nextDateObj.getFullYear(), nextDateObj.getMonth(), nextDateObj.getDate()).getTime();
-  const notifStart = dueStart - (14 * 86400000);
+  const dueStart = new Date(
+    nextDateObj.getFullYear(),
+    nextDateObj.getMonth(),
+    nextDateObj.getDate(),
+  ).getTime();
+  const notifStart = dueStart - 14 * 86400000;
 
   if (todayStart >= notifStart) {
-    return (todayStart <= dueStart) ? "Pending Notification" : "REPLACEMENT REQUIRED";
+    return todayStart <= dueStart
+      ? "Pending Notification"
+      : "REPLACEMENT REQUIRED";
   }
   return "Normal";
 }
@@ -573,7 +526,10 @@ function parseValidDate_(val) {
 
 function splitEmails_(raw) {
   if (!raw) return [];
-  return String(raw).split(",").map(s => s.trim()).filter(Boolean);
+  return String(raw)
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 function escapeHtml_(s) {
@@ -584,19 +540,30 @@ function escapeHtml_(s) {
     .replace(/"/g, "&quot;");
 }
 
-function writeAuditLog_(ss, actorEmail, roleLabel, custId, custName, action, reason, beforeState, afterState, rowNum) {
+function writeAuditLog_(
+  ss,
+  actorEmail,
+  roleLabel,
+  custId,
+  custName,
+  action,
+  reason,
+  beforeState,
+  afterState,
+  rowNum,
+) {
   const logSheet = ss.getSheetByName("_Audit_Log");
   if (!logSheet) return;
   logSheet.appendRow([
     new Date(),
     actorEmail || "",
     roleLabel || "",
-    (custId !== undefined && custId !== null) ? String(custId) : "",
+    custId !== undefined && custId !== null ? String(custId) : "",
     custName || "",
     action || "",
     reason || "",
     beforeState || "",
     afterState || "",
-    (rowNum !== undefined && rowNum !== null) ? String(rowNum) : ""
+    rowNum !== undefined && rowNum !== null ? String(rowNum) : "",
   ]);
 }
