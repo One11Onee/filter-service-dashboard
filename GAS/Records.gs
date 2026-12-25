@@ -38,8 +38,10 @@ function colNames_(code) {
   };
 }
 function dataset_(ss, code, issues = null) {
-  const s = ss.getSheetByName("Sheet 1"),
-    [headers, ...raw] = s.getDataRange().getValues();
+  const split = code === "TEST" && typeof TEST_SPLIT_BUILD !== "undefined" && TEST_SPLIT_BUILD;
+  const layout = split ? splitLayout_(ss) : null;
+  const s = layout ? layout.filters : ss.getSheetByName("Sheet 1"),
+    [headers, ...raw] = layout ? layout.joined : s.getDataRange().getValues();
   const names = colNames_(code),
     cols = {},
     index = new Map();
@@ -65,7 +67,7 @@ function dataset_(ss, code, issues = null) {
       issues.push(i + 2);
       id = "unassigned-" + (i + 2);
     }
-    index.set(id, i + 2);
+    index.set(id, layout ? layout.filterRows.get(id) : i + 2);
     const r = { id };
     for (const k in cols) r[k] = text_(cells[cols[k]]);
     r.days = Number(r.days) || 0;
@@ -82,6 +84,11 @@ function dataset_(ss, code, issues = null) {
     }
     rows.push(r);
   });
+  if (layout) {
+    for (const k in cols)
+      cols[k] = layout.headers.indexOf(k === "cid" ? "Customer No." : names[k]);
+    return { s, headers: layout.headers, index, cols, rows, raw, layout };
+  }
   return { s, headers, index, cols, rows, raw };
 }
 function cell_(sheetId, row, col, value, formula = false) {
@@ -139,13 +146,15 @@ function writeBatch_(ss, code, ops, ctx, batch) {
       };
     });
   }
-  const { changes, rows: updatedRows } = Domain.apply(set.rows, ops, ctx);
+  const { changes, rows: updatedRows } = Domain.apply(set.rows, ops,
+    set.layout ? { ...ctx, maxCustomerNo: set.layout.maxCustomerNo } : ctx);
   const requests = [],
     events = [],
     delta = new Map();
+  if (set.layout) splitCustomerWrites_(set.layout, changes, requests);
   const groupFields = new Map();
   for (const r of updatedRows) {
-    if (r.archived) continue;
+    if (r.archived || set.layout) continue;
     const v = JSON.stringify([r.name, r.remark]);
     if (
       groupFields.has(r.cid) &&
@@ -292,6 +301,10 @@ function writeBatch_(ss, code, ops, ctx, batch) {
     });
     Sheets.Spreadsheets.batchUpdate({ requests }, ss.getId());
   }
+  // One customer cell can affect any number of siblings, including archived rows.
+  if (set.layout && changes.some(({before,after}) => before &&
+      (before.name !== after.name || before.remark !== after.remark)))
+    return { reload: true };
   return { delta: Array.from(delta.values()) };
 }
 function events_(ss, code) {

@@ -35,6 +35,9 @@ function dispatch_(b, isolated = null) {
   const R = readConfigMap_(red),
     G = isolated ? {} : readConfigMap_(green),
     config = { ...G, ...R };
+  const splitTest = !!isolated && typeof TEST_SPLIT_BUILD !== "undefined" &&
+    TEST_SPLIT_BUILD === true;
+  if (splitTest) Domain.check(!b.viewAs && !b.source, "Invalid TEST identity");
   const email = b.email,
     code = b.sheet,
     ss = code === "RED" ? red : green;
@@ -77,7 +80,8 @@ function dispatch_(b, isolated = null) {
     source: isolated ? "Test" : "Dashboard",
   };
   const canEdit =
-    !isolated && (it || (mode === "Normal" && levels(code) === "Edit"));
+    isolated ? splitTest && it && mode === "Normal" :
+      (it || (mode === "Normal" && levels(code) === "Edit"));
   Domain.check(it || mode !== "Maintenance", "Maintenance in progress");
   const profile = {
     ...ctx,
@@ -181,7 +185,7 @@ function dispatch_(b, isolated = null) {
     return out({ ok: true });
   }
   if (b.action === "settings") return out(panel_(ss, code, R, G));
-  if (!isolated && b.action === "configure")
+  if ((!isolated || splitTest) && b.action === "configure")
     return out(configure_(ss, code, b, email, isolated));
   throw Error("Unknown action");
 }

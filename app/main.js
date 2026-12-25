@@ -37,7 +37,8 @@ let p,
   epoch = 0,
   as = "";
 const params = new URLSearchParams(location.search);
-const demo = location.protocol === "file:" || params.has("demo");
+const beta = location.pathname.startsWith("/beta/");
+const demo = !beta && (location.protocol === "file:" || params.has("demo"));
 const test = () => service === "Test";
 let syncState = "";
 const sampleFields = {
@@ -216,7 +217,7 @@ function redraw() {
       .join(" ");
 }
 function notice(force = false) {
-  if (service === "TEST" && !p.dataWarning)
+  if (service === "TEST" && !p.canEdit && !p.dataWarning)
     p.dataWarning = "Read only. TEST data and settings cannot be changed here.";
   if (p.dataWarning) {
     $("notice").hidden = false;
@@ -243,14 +244,14 @@ function show() {
     : "Add New (" + service + ")";
   $("usageMultiSelect").hidden = p.green;
   $("appToolbar").hidden = false;
-  $("panel").hidden = !p.it;
-  $("audit").hidden = !p.senior;
-  $("as").hidden = !p.admin || test() || service === "TEST";
+  $("panel").hidden = !p.it || (p.beta && service !== "TEST");
+  $("audit").hidden = !p.senior || (p.beta && service !== "TEST");
+  $("as").hidden = p.beta || !p.admin || test() || service === "TEST";
   $("select").hidden = $("add").hidden = !p.canEdit;
   $("service").value = service;
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
-  $("user").title = "v2.0.0-beta.6";
+  $("user").title = "v2.0.0-beta.9";
   notice();
   redraw();
 }
@@ -347,13 +348,13 @@ async function load(target) {
     as || "IT",
   );
   $("appToolbar").hidden = false;
-  $("panel").hidden = !p.it;
+  $("panel").hidden = !p.it || (p.beta && service !== "TEST");
   $("audit").hidden = $("as").hidden = true;
   $("user").textContent = p.actor;
   key = [p.email, p.role, service].join(":");
   const snapshot = await cache("snapshot:" + key);
   if (id !== epoch) return;
-  if (service === "TEST") p.canEdit = false;
+  if (service === "TEST" && !p.beta) p.canEdit = false;
   if (snapshot) {
     server = snapshot;
     show();
@@ -381,7 +382,7 @@ async function load(target) {
     },
     () => p.autosave,
   );
-  if (p.canEdit && service !== "TEST") await q.restore();
+  if (p.canEdit && (p.beta || service !== "TEST")) await q.restore();
   $("service").disabled = false;
   if (!q.pending) await refresh();
   else if (!snapshot) {
@@ -417,7 +418,7 @@ async function refresh() {
   const result = await request("read");
   if (seq !== reading || id !== epoch || q.pending) return;
   p = { ...result.profile, green: service === "GREEN", service };
-  if (service === "TEST") p.canEdit = false;
+  if (service === "TEST" && !p.beta) p.canEdit = false;
   server = result.rows;
   await cache("snapshot:" + key, p.dataWarning ? null : server);
   if (id !== epoch) return;
@@ -596,6 +597,7 @@ function handlers() {
       test() ? sampleRequest : request,
       test() ? show : refresh,
       test() ? "Sample" : service,
+      !!p.beta,
     );
   $("audit").onclick = async () =>
     showHistory(
@@ -774,7 +776,7 @@ function error(e) {
   toast(e.message);
   if (!$("welcome").hidden) {
     $("welcome").textContent = e.message;
-    if (!demo && !params.has("action")) {
+    if (!beta && !demo && !params.has("action")) {
       const link = document.createElement("a");
       link.href = "?demo";
       link.textContent = "Open sample dashboard (no connection)";
@@ -785,13 +787,13 @@ function error(e) {
 window.onunhandledrejection = (e) => error(e.reason);
 window.onerror = (msg) => toast(String(msg));
 handlers();
-if (!demo && params.has("action")) mail().catch(error);
+if (!beta && !demo && params.has("action")) mail().catch(error);
 else {
   if (demo) {
     $("service").innerHTML = "<option value=Test>Sample</option>";
     $("logout").title = "Reset offline demo";
   }
-  load(demo ? "Test" : null).catch(error);
+  load(demo ? "Test" : beta ? "TEST" : null).catch(error);
   setInterval(() => {
     if (!document.hidden && !test() && q && !q.pending && p && !$("modal").open)
       refresh().catch(error);

@@ -66,7 +66,7 @@ var Domain = (function () {
     let max = Math.max(0, ...rows.map((r) => Number(r.id) || 0));
     const changes = [],
       newGroups = new Map();
-    let nextNo = Math.max(0, ...rows.map((r) => Number(r.cid) || 0));
+    let nextNo = Math.max(ctx.maxCustomerNo || 0, ...rows.map((r) => Number(r.cid) || 0));
     check(
       Array.isArray(ops) && ops.length > 0 && ops.length <= 200,
       "Select 1–200 records",

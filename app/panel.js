@@ -74,8 +74,8 @@ function field(k, v) {
     k === "WEEKLY_DAY" ? "min=1 max=6" : k === "HIGHLIGHT" ? "min=0" : "",
   );
 }
-export async function panel(request, refresh, code) {
-  const locked = code === "TEST",
+export async function panel(request, refresh, code, beta = false) {
+  const locked = code === "TEST" && !beta,
     sampleMode = code === "Sample";
   dialog("IT Panel", "<p id=loadingPanel role=status>Loading settings...</p>");
   const pending = $("loadingPanel");
@@ -124,7 +124,7 @@ export async function panel(request, refresh, code) {
       ? "<p>Read only. Settings and email are disabled.</p>"
       : sampleMode
         ? "<p>Sample settings apply in this tab until reload. No email will be sent.</p>"
-        : "<p>Global settings are under RED. Separate multiple addresses or dates with commas. Dates use YYYY-MM-DD.</p>") +
+        : beta ? "<p>TEST settings only. Email disabled.</p>" : "<p>Global settings are under RED. Separate multiple addresses or dates with commas. Dates use YYYY-MM-DD.</p>") +
       (invalidRows.length
         ? "<p>Check customer No. and Filter ID in rows " +
           e(invalidRows.join(", ")) +
@@ -224,7 +224,7 @@ export async function panel(request, refresh, code) {
       .join("");
   };
   $("period").onchange();
-  if (sampleMode) {
+  if (sampleMode || beta) {
     $("sample").previousElementSibling.remove();
     $("sample").remove();
     $("week").remove();

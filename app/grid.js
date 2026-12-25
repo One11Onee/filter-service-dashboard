@@ -298,7 +298,7 @@ function groupHTML(items, f, p, paper) {
       '</td><td class="' +
       (highlight ? "follow" : "") +
       '">' +
-      (paper
+      (paper || p.previewReadOnly
         ? contact
         : '<button class="history" data-act="history" title="Contact history">' +
           contact +
