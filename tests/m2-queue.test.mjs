@@ -62,3 +62,14 @@ test('autosave actually fires once after idle',async()=>{
   await q.push([op(1)]);await q.push([op(2)]);
   await wait(1150);assert.equal(calls,1);assert.equal(q.pending,false);
 });
+import { afterSaveRead } from '../app/store.js';
+test('stale shared remark triggers one additional read, not another write',async()=>{
+  const ops=[{type:'update',base:{cid:'7'},values:{remark:'new'}}];
+  let reads=0;
+  const read=async()=>({rows:[{cid:'7',remark:'new'},{cid:'7',remark:++reads===1?'old':'new'}]});
+  assert.equal((await afterSaveRead(read,ops)).mismatch,false);
+  assert.equal(reads,2);
+  assert.equal((await afterSaveRead(async()=>({rows:[]}),ops)).mismatch,true);
+  assert.equal((await afterSaveRead(read,[])).mismatch,false);
+  assert.equal(reads,3);
+});

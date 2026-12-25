@@ -289,3 +289,25 @@ export function queue(key, send, onStatus, onCommit, delay = () => 10) {
     },
   };
 }
+
+// A shared edit affects every sibling, including archived filters. On a stale
+// first read, repeat only the read. Never submit a new write to force a match.
+export async function afterSaveRead(read, ops) {
+  const shared = new Map();
+  for (const { type, base, values } of ops) {
+    if (type !== "update" || !base) continue;
+    for (const key of ["name", "remark"]) {
+      if (typeof values?.[key] !== "string") continue;
+      if (!shared.has(base.cid)) shared.set(base.cid, {});
+      shared.get(base.cid)[key] = values[key];
+    }
+  }
+  const matches = ({ rows }) => [...shared].every(([cid, fields]) => {
+    const siblings = rows.filter(row => row.cid === cid);
+    return siblings.length && siblings.every(row =>
+      Object.entries(fields).every(([key, value]) => row[key] === value));
+  });
+  let result = await read();
+  if (!matches(result)) result = await read();
+  return { result, mismatch: !matches(result) };
+}

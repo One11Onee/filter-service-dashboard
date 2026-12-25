@@ -8,7 +8,17 @@ const state=document.createElement('p');
 state.style.cssText="margin:0;text-align:center;background:#143763;color:white;padding:6px";
 state.textContent='Isolated sample · No connection';
 document.body.prepend(state);
-let writes=0, reads=0;
+let writes=0, reads=0, offline=false, delayed=false;
+for(const name of ["Simulate save failure","Delay next read"]){
+  const b=document.createElement("button");
+  b.textContent=name;
+  b.onclick=()=>{
+    if(name.startsWith("Simulate"))offline=!offline;
+    else delayed=!delayed;
+    b.textContent=(name.startsWith("Simulate")?offline:delayed)?name+" (on)":name;
+  };
+  state.after(b);
+}
 window.fetch=async (url,init)=>{
   if(url!=='/beta/api') throw Error('Unexpected route');
   const {action,sheet,ops,batch}=JSON.parse(init.body);
@@ -18,9 +28,15 @@ window.fetch=async (url,init)=>{
   if(action==='session')return Response.json(profile);
   if(action==='read'){
     state.textContent='Isolated sample · Reads '+(++reads)+' · Writes '+writes;
-    return Response.json({profile,rows:rows[sheet]});
+    const reply=Response.json({profile,rows:rows[sheet]});
+    if(delayed){
+      delayed=false;
+      await new Promise(resolve=>setTimeout(resolve,5000));
+    }
+    return reply;
   }
   if(action==='save'&&sheet==='TEST'){
+    if(offline)throw Error("Simulated offline");
     if(receipts.has(batch))return Response.json({reload:true});
     const prior=rows.TEST;
     if(ops[0].type==='reverse'){

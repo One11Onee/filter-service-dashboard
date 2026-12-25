@@ -10,6 +10,7 @@ import {
   queue,
   cache,
   purgeSnapshots,
+  afterSaveRead,
 } from "./store.js";
 import { dialog, toast, check, options, input } from "./ui.js";
 import {
@@ -40,7 +41,7 @@ const params = new URLSearchParams(location.search);
 const beta = location.pathname.startsWith("/beta/");
 const demo = !beta && (location.protocol === "file:" || params.has("demo"));
 const test = () => service === "Test";
-let syncState = "", lastUndo;
+let syncState = "", lastUndo, readbackWarning = false;
 const sampleFields = {
   MODE: "Normal",
   AUTOSAVE_SECONDS: "10",
@@ -271,6 +272,7 @@ async function load(target) {
   reset();
   changes = [];
   lastUndo = null;
+  readbackWarning = false;
   server = [];
   service = target;
   q = null;
@@ -374,19 +376,24 @@ async function load(target) {
       changes = ops;
       syncUI(msg);
       if (completed) {
-        toast("✓ All changes saved", lastUndo);
+        if (readbackWarning)
+          toast("Customer details changed · Review latest data");
+        else toast("✓ All changes saved", lastUndo);
+        readbackWarning = false;
         lastUndo = null;
       }
       redraw();
     },
-    async (reply) => {
+    async (reply, batch) => {
       reading++;
       if (reply.reload) {
-        const actual = await request("read");
+        const { result: actual, mismatch } = await afterSaveRead(
+          () => request("read"), batch.ops,
+        );
+        readbackWarning ||= mismatch;
         server = actual.rows;
         p = { ...actual.profile, green: service === "GREEN", service };
-      }
-      else {
+      } else {
         const map = new Map(server.map((r) => [r.id, r]));
         reply.delta.forEach((r) => map.set(r.id, r));
         server = [...map.values()].filter((r) => p.senior || !r.archived);
@@ -411,7 +418,6 @@ async function load(target) {
   if (snapshot || fetched) show();
   if ((initial || fetched) && !q.pending) syncUI("");
   else if (!q.pending) await refresh();
-
 }
 async function remember() {
   const valid = !p.dataWarning || (p.beta && !p.canEdit &&
@@ -438,9 +444,10 @@ async function refresh() {
           syncState +
           " · Discard unsynced changes and reload? Cancel keeps them for retry.",
       )
-    )
-      { await q.discard(); lastUndo = null; }
-    else return q.retry();
+    ) {
+      await q.discard();
+      lastUndo = null;
+    } else return q.retry();
   }
   const seq = ++reading,
     id = epoch;
