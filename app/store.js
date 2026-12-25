@@ -80,7 +80,7 @@ export function fixtures() {
   }));
 }
 let database;
-async function storage(key, data) {
+async function storage(key, data, previous) {
   database ??= await new Promise((resolve, reject) => {
     const r = indexedDB.open("itsaso-phase2", 1);
     r.onupgradeneeded = () => r.result.createObjectStore("state");
@@ -93,6 +93,20 @@ async function storage(key, data) {
         data === undefined ? "readonly" : "readwrite",
       ),
       s = tx.objectStore("state");
+    // Compare and write inside one transaction. A stale tab must never
+    // replace the offline queue belonging to another tab.
+    if (previous !== undefined) {
+      const check = s.get(key);
+      check.onsuccess = () => {
+        if (JSON.stringify(check.result || []) !== previous) {
+          reject(Object.assign(Error("Queue changed in another tab. Reload to resume."), { permanent: true }));
+          tx.abort();
+        } else s.put(data, key);
+      };
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+      return;
+    }
     const r =
       data === undefined
         ? s.get(key)
@@ -129,7 +143,17 @@ export function queue(key, send, onStatus, onCommit, delay = () => 10) {
     wait = 1000,
     halted = false,
     first = 0;
-  const save = () => (key === null ? Promise.resolve() : storage(key, list));
+  let previous = "[]", chain = Promise.resolve();
+  const save = () => {
+    if (key === null) return Promise.resolve();
+    const snapshot = structuredClone(list);
+    const write = chain.then(async () => {
+      await storage(key, snapshot, previous);
+      previous = JSON.stringify(snapshot);
+    });
+    chain = write.catch(() => {});
+    return write;
+  };
   const status = (msg) =>
     onStatus(
       msg,
@@ -142,6 +166,7 @@ export function queue(key, send, onStatus, onCommit, delay = () => 10) {
   }
   async function flush() {
     if (busy || !list.length || halted) return;
+    clearTimeout(timer);
     deadline = 0;
     busy = true;
     first = 0;
@@ -153,7 +178,12 @@ export function queue(key, send, onStatus, onCommit, delay = () => 10) {
       const reply = await send(batch);
       await onCommit(reply, batch);
       list.shift();
-      await save();
+      try {
+        await save();
+      } catch (error) {
+        list.unshift(batch);
+        throw error;
+      }
       wait = 1000;
       status(list.length ? "Pending" : "");
     } catch (e) {
@@ -168,6 +198,7 @@ export function queue(key, send, onStatus, onCommit, delay = () => 10) {
   return {
     async restore() {
       list = (await storage(key)) || [];
+      previous = JSON.stringify(list);
       if (list.length) {
         status("Resuming…");
         schedule(100);
@@ -206,7 +237,6 @@ export function queue(key, send, onStatus, onCommit, delay = () => 10) {
         throw err;
       }
       first ||= Date.now();
-      status("Pending");
       schedule(
         Math.max(
           0,
@@ -216,6 +246,7 @@ export function queue(key, send, onStatus, onCommit, delay = () => 10) {
           ),
         ),
       );
+      status(busy ? "Saving…" : "Pending");
       return { batch, ops };
     },
     async cancel({ batch, ops }) {
@@ -231,7 +262,15 @@ export function queue(key, send, onStatus, onCommit, delay = () => 10) {
         first = 0;
         clearTimeout(timer);
       }
-      await save();
+      try {
+        await save();
+      } catch (error) {
+        if (list.at(-1) !== batch) list.push(batch);
+        batch.ops.push(...ops);
+        halted = true;
+        status(error.message);
+        throw error;
+      }
       status(list.length ? "Pending" : "");
       return true;
     },
@@ -241,8 +280,9 @@ export function queue(key, send, onStatus, onCommit, delay = () => 10) {
     },
     async discard() {
       if (!busy && halted) {
+        const pending = list;
         list = [];
-        await save();
+        try { await save(); } catch (error) { list = pending; throw error; }
         halted = false;
         status("");
       }

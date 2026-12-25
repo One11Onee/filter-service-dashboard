@@ -40,7 +40,7 @@ const params = new URLSearchParams(location.search);
 const beta = location.pathname.startsWith("/beta/");
 const demo = !beta && (location.protocol === "file:" || params.has("demo"));
 const test = () => service === "Test";
-let syncState = "";
+let syncState = "", lastUndo;
 const sampleFields = {
   MODE: "Normal",
   AUTOSAVE_SECONDS: "10",
@@ -103,7 +103,7 @@ function syncUI(msg = syncState) {
     seconds = q?.seconds || 0,
     b = $("sync"),
     island = $("island");
-  const failed = q?.blocked || msg === "Waiting to sync",
+  const failed = q?.blocked || msg === "Waiting to sync" || msg.startsWith("Sync failed"),
     saving = msg.startsWith("Saving");
   const label = failed
     ? msg
@@ -251,7 +251,7 @@ function show() {
   $("service").value = service;
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
-  $("user").title = "v2.0.0-beta.9";
+  $("user").title = "v2.0.0-beta.10";
   notice();
   redraw();
 }
@@ -263,20 +263,23 @@ function reset() {
 async function load(target) {
   if (q?.pending) throw Error("Finish syncing before switching");
   $("service").disabled = true;
+  $("panel").hidden = $("audit").hidden = $("add").hidden = true;
+  $("island").querySelector("button")?.remove();
   const id = ++epoch;
   $("island").classList.remove("expanded");
   $("islandText").textContent = "Ready";
   reset();
   changes = [];
+  lastUndo = null;
   server = [];
   service = target;
   q = null;
   p = null;
   syncUI("");
   $("workspace").hidden = true;
-  $("appToolbar").hidden = true;
+  $("appToolbar").hidden = !beta || !$("service").options.length;
   $("welcome").hidden = false;
-  $("welcome").textContent = "Welcome";
+  $("welcome").textContent = beta && localStorage.getItem("beta-has:" + target) ? "Syncing…" : "Welcome";
   if (test()) {
     $("service").disabled = false;
     p = {
@@ -316,7 +319,11 @@ async function load(target) {
     return;
   }
   syncUI("Syncing…");
-  let session = await request("session", { sheet: target || undefined });
+  // A cold read authenticates and supplies the current profile in one request.
+  // A warm visit must validate this account before showing any local rows.
+  const cold = beta && !localStorage.getItem("beta-has:" + target);
+  const initial = cold ? await request("read") : null;
+  let session = initial ? initial.profile : await request("session", { sheet: target || undefined });
   const requested = target;
   if (id !== epoch) return;
   target =
@@ -352,13 +359,12 @@ async function load(target) {
   $("audit").hidden = $("as").hidden = true;
   $("user").textContent = p.actor;
   key = [p.email, p.role, service].join(":");
-  const snapshot = await cache("snapshot:" + key);
+  const snapshot = initial ? initial.rows : await cache("snapshot:" + key);
   if (id !== epoch) return;
   if (service === "TEST" && !p.beta) p.canEdit = false;
-  if (snapshot) {
-    server = snapshot;
-    show();
-  }
+  if (snapshot) server = snapshot;
+  if (initial) await remember();
+  if (id !== epoch) return;
   q = queue(
     "queue:" + key,
     (b) => request("save", b),
@@ -367,30 +373,54 @@ async function load(target) {
       const completed = syncState.startsWith("Saving") && !msg && !ops.length;
       changes = ops;
       syncUI(msg);
-      if (completed) toast("✓ All changes saved");
+      if (completed) {
+        toast("✓ All changes saved", lastUndo);
+        lastUndo = null;
+      }
       redraw();
     },
     async (reply) => {
       reading++;
-      if (reply.reload) server = (await request("read")).rows;
+      if (reply.reload) {
+        const actual = await request("read");
+        server = actual.rows;
+        p = { ...actual.profile, green: service === "GREEN", service };
+      }
       else {
         const map = new Map(server.map((r) => [r.id, r]));
         reply.delta.forEach((r) => map.set(r.id, r));
         server = [...map.values()].filter((r) => p.senior || !r.archived);
       }
-      await cache("snapshot:" + key, server);
+      await remember();
     },
     () => p.autosave,
   );
+  // Never replay pending edits over an empty dataset after cache eviction.
+  const fetched = !snapshot && p.canEdit;
+  if (fetched) {
+    const current = await request("read");
+    if (id !== epoch) return;
+    server = current.rows;
+    p = { ...current.profile, green: service === "GREEN", service };
+    await remember();
+    if (id !== epoch) return;
+  }
   if (p.canEdit && (p.beta || service !== "TEST")) await q.restore();
+  if (id !== epoch) return;
   $("service").disabled = false;
-  if (!q.pending) await refresh();
-  else if (!snapshot) {
-    const actual = await request("read");
-    if (id === epoch && !server.length) {
-      server = actual.rows;
-      show();
-    }
+  if (snapshot || fetched) show();
+  if ((initial || fetched) && !q.pending) syncUI("");
+  else if (!q.pending) await refresh();
+
+}
+async function remember() {
+  const valid = !p.dataWarning || (p.beta && !p.canEdit &&
+    ["RED","GREEN"].includes(service) && p.dataWarning === service + " · Read only");
+  const marker = "beta-has:" + service;
+  await cache("snapshot:" + key, valid ? server : null);
+  if (beta) {
+    if (valid) localStorage.setItem(marker, "1");
+    else localStorage.removeItem(marker);
   }
 }
 async function refresh() {
@@ -409,19 +439,26 @@ async function refresh() {
           " · Discard unsynced changes and reload? Cancel keeps them for retry.",
       )
     )
-      await q.discard();
+      { await q.discard(); lastUndo = null; }
     else return q.retry();
   }
   const seq = ++reading,
     id = epoch;
   syncUI("Syncing…");
-  const result = await request("read");
+  let result;
+  try {
+    result = await request("read");
+  } catch (err) {
+    if (id !== epoch || seq !== reading || q.pending) return;
+    syncUI("Sync failed · Retry");
+    throw err;
+  }
   if (seq !== reading || id !== epoch || q.pending) return;
   p = { ...result.profile, green: service === "GREEN", service };
   if (service === "TEST" && !p.beta) p.canEdit = false;
   server = result.rows;
-  await cache("snapshot:" + key, p.dataWarning ? null : server);
-  if (id !== epoch) return;
+  await remember();
+  if (id !== epoch || seq !== reading || q.pending) return;
   syncUI("");
   show();
 }
@@ -442,16 +479,19 @@ async function save(ops) {
   f.select = false;
   const stamp = epoch,
     ticket = await q.push(ops);
-  toast(countLabel(changes.length), async () => {
+  const undo = async () => {
+    lastUndo = null;
     if (stamp !== epoch) throw Error("Return to the original service");
     if (await q.cancel(ticket)) return toast("Change removed");
     if (test()) return toast("Already saved in Sample");
     if (q.blocked) throw Error("Resolve sync first");
     await q.push([
-      { type: "reverse", target: ticket.batch, group: ticket.ops[0].group },
+      { type: "reverse", target: ticket.batch.batch, group: ticket.ops[0].group },
     ]);
     toast("Undo queued");
-  });
+  };
+  if (!test()) lastUndo = undo;
+  toast(countLabel(changes.length), undo);
   syncUI();
 }
 function commit(ops) {
@@ -536,7 +576,8 @@ function handlers() {
   $("service").onchange = (ev) => {
     const target = ev.target.value;
     ev.target.value = service;
-    load(target);
+    if (q?.pending) return toast("Finish syncing before switching");
+    load(target).catch(error);
   };
   $("as").onchange = (ev) => {
     if (q?.pending) {
@@ -552,6 +593,8 @@ function handlers() {
       [{ transform: "rotate(-270deg)" }, { transform: "none" }],
       370,
     );
+    if ($("service").disabled) return;
+    if (!q || !$("welcome").hidden) return load(service).catch(error);
     return refresh();
   };
   $("updates").onclick = () => notice(true);
@@ -703,6 +746,9 @@ function handlers() {
     if (demo) location.reload();
     else location.href = "/cdn-cgi/access/logout";
   };
+  window.addEventListener("online", () => {
+    if (q && !q.blocked && !test() && !$("service").disabled) refresh().catch(error);
+  });
   window.onbeforeunload = (e) => {
     if (!test() && q?.pending) {
       e.preventDefault();
@@ -775,6 +821,10 @@ async function mail() {
 function error(e) {
   toast(e.message);
   if (!$("welcome").hidden) {
+    $("service").disabled = false;
+    $("appToolbar").hidden = false;
+    $("panel").hidden = $("add").hidden = $("audit").hidden = $("as").hidden = true;
+    syncUI("Sync failed · Retry");
     $("welcome").textContent = e.message;
     if (!beta && !demo && !params.has("action")) {
       const link = document.createElement("a");
@@ -795,7 +845,7 @@ else {
   }
   load(demo ? "Test" : beta ? "TEST" : null).catch(error);
   setInterval(() => {
-    if (!document.hidden && !test() && q && !q.pending && p && !$("modal").open)
+    if (!document.hidden && !test() && q && !q.pending && p && !$("modal").open && !$("service").disabled)
       refresh().catch(error);
   }, 60000);
 }

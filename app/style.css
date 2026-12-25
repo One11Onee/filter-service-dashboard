@@ -1098,8 +1098,8 @@ td.cell-changed {
 }
 
 @media (max-width: 1440px) {
-  .sync-tag {
-    display: none;
+  .sync-tag:not([hidden]) {
+    display: inline-flex;
   }
   .dynamic-island {
     max-width: 210px;

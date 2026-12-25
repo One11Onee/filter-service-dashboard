@@ -131,7 +131,8 @@ export async function panel(request, refresh, code, beta = false) {
           "</p>"
         : "") +
       "<details class=pref open><summary data-symbol=health>Service health</summary>" +
-      table(["Service", "Last result"], Object.entries(health)) +
+      table(["Service", "Last result"], Object.entries(health).map(([label, value]) =>
+        [beta && code === "TEST" && label === "Sheet 1" ? "Customers / Filters" : label, value])) +
       "<p>Check filter IDs · " +
       (issues.map(e).join(", ") || "No date or cycle flags") +
       '</p></details><details class=pref><summary data-symbol=usage>Usage · latest 5,000 events</summary><select id="period">' +

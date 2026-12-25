@@ -122,3 +122,35 @@ test("archive and restore retain customer and filter IDs",()=>{
     assert.deepEqual(data.Filters[2].slice(0,2),[5,1]);
   }
 });
+test("M2: undo uses the persisted batch id and operation group, without undoing siblings",()=>{
+  const {run,save,calls}=fixture();
+  const [a,b]=run("read").rows;
+  const batch="b".repeat(36);
+  const saved=run("save",{batch,ops:[a,b].map(base=>({id:base.id,type:"notify",base,group:"g"+base.id}))});
+  assert.equal(saved.delta.length,2);
+  const result=save([{type:"reverse",target:batch,group:"g"+b.id}]);
+  assert.equal(result.error,undefined);
+  assert.deepEqual(run("read").rows.map(x=>x.notified),[true,false]);
+  assert.equal(calls(),2);
+});
+test("M2: stale same-field edit fails and independent edits survive",()=>{
+  const {run,save,calls}=fixture();
+  const [a,b]=run("read").rows;
+  const edit=(base,item)=>({type:"update",id:base.id,base,values:{item}});
+  assert.ok(save([edit(a,"A1")]).delta);
+  assert.ok(save([edit(a,"A2"),edit(b,"B2")]).error);
+  assert.ok(save([edit(b,"B1")]).delta);
+  assert.deepEqual(run("read").rows.map(x=>x.item),["A1","B1"]);
+  assert.equal(calls(),2);
+});
+test("M2: twenty fictional creates use one Sheets batchUpdate with twenty receipts",()=>{
+  const {run,calls,data}=fixture();
+  const batch="c".repeat(36);
+  const ops=Array.from({length:20},(_,i)=>({type:"create",cid:"C"+i,group:"test-"+i,
+    values:{name:"Sample "+i,item:"A",last:"2026-12-01",days:180}}));
+  const res=run("save",{batch,ops});
+  assert.equal(res.delta.length,20);
+  assert.equal(run("save",{batch,ops}).reload,true);
+  assert.equal(calls(),1);
+  assert.equal(data._Audit_Log.length,21);
+});
