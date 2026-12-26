@@ -1695,7 +1695,7 @@ dialog [role="alert"] {
     min-width: 195px;
   }
 }
-@media (min-width: 760px) and (max-width: 979px) {
+@media (min-width: 760px) and (max-width: 1009px) {
   :is(#recordsTable, #closingRows) th,
   :is(#recordsTable, #closingRows) td {
     font-size: 11px;
@@ -2236,4 +2236,24 @@ dialog .scroll,
 }
 @media screen and (max-width:759px) {
   #recordsTable td.col-left:nth-child(2) { min-width:150px }
+}
+
+@media screen {
+  #recordsTable td.service-date { white-space:nowrap; font-variant-numeric:tabular-nums }
+  #recordsTable td .row-actions { flex-wrap:nowrap; min-width:max-content }
+}
+@media screen and (max-width:1100px) {
+  #recordsTable td .row-actions { gap:2px }
+  #recordsTable td .row-actions .icon-only { width:26px; min-width:26px; padding-inline:2px }
+  #recordsTable td.service-date { padding-inline:2px }
+}
+@media screen and (min-width:760px) and (max-width:840px) {
+  #recordsTable td.col-left:nth-child(2) { min-width:88px }
+  #recordsTable td, #recordsTable th { padding-inline:1px }
+  #recordsTable td.service-date { letter-spacing:-.25px }
+}
+@media screen and (min-width:760px) and (max-width:860px) {
+  #recordsTable { zoom:.9 }
+  #recordsTable td .row-actions .icon-only { min-height:28px; min-width:28px }
+  #recordsTable th { overflow-wrap:anywhere; white-space:normal }
 }

@@ -14,7 +14,7 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
  p.setDefaultTimeout(3200);
  const arrow=p.locator('#recordsTable .group-toggle-icon').first();
  await arrow.waitFor();
- for (const width of [1366,1920,1280,1100,1024,768,390]){
+ for (const width of [1366,1920,1280,1101,1100,1024,1010,980,900,768,390]){
   await p.setViewportSize({width,height:width>1400?1080:800});
   for(const colorScheme of ['dark','light']){
    await p.emulateMedia({colorScheme});
@@ -22,6 +22,11 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
    const m=await p.evaluate(()=>{
     const a=document.querySelector('#recordsTable .group-toggle-icon'),b=a.nextElementSibling.querySelector('b'),range=new Range();range.selectNodeContents(b);
     const r=a.getBoundingClientRect(),t=range.getClientRects()[0],g=document.querySelector('#grid');
+    const dates=[...g.querySelectorAll('td.service-date')].filter(el=>el.textContent.trim());
+    const actions=[...g.querySelectorAll('.row-actions')].filter(el=>el.children.length>1);
+    if(!dates.length||!actions.length)throw Error('Missing date or action coverage');
+    for(const el of dates){range.selectNodeContents(el);if(range.getClientRects().length>1)throw Error('Wrapped date')}
+    for(const el of actions)if(el.offsetHeight>42)throw Error('Wrapped actions');
     return [Math.round(r.top+r.height/2-t.top-t.height/2),document.documentElement.scrollWidth-innerWidth,g.scrollWidth-g.clientWidth,Math.round(a.closest('tr').offsetHeight)];
    });
    console.log(width,colorScheme,...m);

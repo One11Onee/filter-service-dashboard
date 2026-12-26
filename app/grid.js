@@ -284,13 +284,13 @@ function groupHTML(items, f, p, paper) {
       e(row.item) +
       "</div></td>" +
       (p.green ? "" : "<td>" + usage(row.usage) + "</td>") +
-      "<td>" +
+      '<td class="service-date">' +
       e(row.last) +
       "</td><td>" +
       e(row.days) +
-      "</td><td>" +
+      '</td><td class="service-date">' +
       row.next +
-      "</td><td>" +
+      '</td><td class="service-date">' +
       row.notify +
       "</td><td>" +
       badge(
