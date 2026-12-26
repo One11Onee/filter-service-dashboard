@@ -160,8 +160,11 @@ function splitCustomerWrites_(layout, changes, requests) {
       const key = id + ":" + k;
       if (!before && person[k] !== undefined)
         Domain.check(after[k] === (writes.get(key)?.value ?? person[k]), "Customer changed");
-      if (writes.has(key) && writes.get(key).value !== after[k])
-        Domain.check(writes.get(key).filter === after.id, "Conflicting shared customer edits");
+      if (writes.has(key) && writes.get(key).value !== after[k]) {
+        // A second edit before autosave starts from the first shared value.
+        Domain.check(before && before[k] === writes.get(key).value,
+          "Conflicting shared customer edits");
+      }
       writes.set(key,{n:person.n,col,value:after[k],filter:after.id});
     }
   }

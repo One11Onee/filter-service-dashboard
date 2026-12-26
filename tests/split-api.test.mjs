@@ -1,75 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import vm from "node:vm";
-import { readFileSync, mkdtempSync, mkdirSync, cpSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { execFileSync } from "node:child_process";
-
-// Compile the same standalone bundle used by Apps Script without a live ID.
-const dir = mkdtempSync(join(tmpdir(), "itsaso-split-"));
-let src;
-try {
-  mkdirSync(join(dir,"GAS"));
-  cpSync("GAS",join(dir,"GAS"),{recursive:true});
-  execFileSync(process.execPath, [join(process.cwd(),"test-app.mjs"),"--split"], {
-    cwd:dir, env:{...process.env, TEST_SPREADSHEET_ID:"synthetic_test_only_000000000000000000"}
-  });
-  src=readFileSync(join(dir,".test-build/SplitApi.gs"),"utf8");
-} finally { rmSync(dir,{recursive:true,force:true}); }
-
-function fixture(){
-  const email="it@example.invalid";
-  const data={
-    Customers:[["No.","Name","Remark"],[1,"Demo","Note"],[9,"Reserved",""]],
-    Filters:[["Filter ID","Customer No.","Filter / Service Name","Machine Usage","Last Changed Date",
-      "Change Cycle (Days)","Next Change Date","Notification Date","Status","Notification Status",
-      "Approval Status","Contacted","Contacted By","Snooze Until","Revision"],
-      [],[5,1,"A",true,"2026-01-01",180,"","","Normal",false],
-      [2,1,"B",true,"2026-01-01",180,"","","Normal",false]],
-    IT_Config:[["ROLE_IT",email],["ENVIRONMENT","TEST"],["MAIL_ENABLED",false]],
-    _Audit_Log:[Array(15).fill("").concat("Operation")]
-  };
-  let calls=0;
-  const keys=Object.keys(data);
-  const doc={getName:()=>"Itsaso - TEST",getId:()=>"mock",getSheetByName:name=>{
-    assert.ok(keys.includes(name));
-    const rows=data[name];
-    return {
-      getSheetId:()=>keys.indexOf(name),getLastRow:()=>rows.length,getMaxRows:()=>500,
-      getDataRange:()=>({getValues:()=>rows}),
-      getRange:(r,c,n=1,w=1)=>({
-        getValue:()=>rows[r-1][c-1],
-        getValues:()=>rows.slice(r-1,r-1+n).map(a=>a.slice(c-1,c-1+w)),
-        createTextFinder:value=>({matchEntireCell:()=>({findNext:()=>rows.some(a=>a[c-1]===value)})})
-      })
-    };
-  }};
-  const box={
-    SpreadsheetApp:{openById:()=>doc},
-    LockService:{getScriptLock:()=>({tryLock:()=>true,hasLock:()=>true,releaseLock:()=>{}})},
-    PropertiesService:{getScriptProperties:()=>({getProperty:k=>({SPLIT_IT_EMAIL:email,SPLIT_BRIDGE_TOKEN:"token"})[k]})},
-    ContentService:{MimeType:{},createTextOutput:s=>({setMimeType:()=>JSON.parse(s)})},
-    Utilities:{formatDate:()=>"2026-12-25"},
-    Sheets:{Spreadsheets:{batchUpdate:({requests})=>{
-      calls++;
-      for(const {updateCells:u,appendCells:a} of requests){
-        if(u){
-          const {sheetId,rowIndex,columnIndex}=u.start;
-          const row=(data[keys[sheetId]][rowIndex]??=[]);
-          row[columnIndex]=Object.values(u.rows[0].values[0].userEnteredValue)[0];
-        }
-        if(a)for(const row of a.rows)data[keys[a.sheetId]].push(row.values.map(x=>x.userEnteredValue.stringValue));
-      }
-    }}}
-  };
-  vm.runInNewContext(src,box);
-  const run=(action,args={})=>box.doPost({postData:{contents:JSON.stringify({
-    sheet:"TEST",email,token:"token",action,...args
-  })}});
-  let seq=0;
-  return {run,data,calls:()=>calls,save:ops=>run("save",{ops,batch:String(++seq).padStart(36,"0")})};
-}
+import {fixture} from "./split-fixture.mjs";
 test("split TEST bundle rejects other services, identity overrides and mail",()=>{
   const {run,data,calls}=fixture();
   assert.equal(run("session").canEdit,true);
@@ -153,6 +84,16 @@ test("M2: twenty fictional creates use one Sheets batchUpdate with twenty receip
   assert.equal(run("save",{batch,ops}).reload,true);
   assert.equal(calls(),1);
   assert.equal(data._Audit_Log.length,21);
+});
+test("M2 successive shared remarks in one save write only the final customer value",()=>{
+  const {run,save,calls,data}=fixture();
+  const rows=run("read").rows;
+  const update=(base,remark)=>({type:"update",id:base.id,base,values:{remark}});
+  const ops=[...rows.map(r=>update(r,"First")), ...rows.map(r=>update({...r,remark:"First"},"Second"))];
+  assert.equal(save(ops).reload,true);
+  assert.equal(calls(),1);
+  assert.equal(data.Customers[1][2],"Second");
+  assert.deepEqual(run("read").rows.map(r=>r.remark),["Second","Second"]);
 });
 test("M4 TEST calendar and notices use conflict checks, never grant mail or user settings",()=>{
   const {run,calls}=fixture();

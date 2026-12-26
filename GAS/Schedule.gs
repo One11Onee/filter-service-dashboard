@@ -11,10 +11,17 @@ function workday_(day, cfg) {
     splitEmails_(cfg.HOLIDAY_EXTRA).includes(day)
   )
     return false;
-  const store = PropertiesService.getScriptProperties(),
-    year = day.slice(0, 4),
-    key = "SGR_" + year;
-  let dates = JSON.parse(store.getProperty(key) || "[]");
+  return !syncHolidays_(day.slice(0,4)).includes(day);
+}
+function syncHolidays_(year) {
+  const store = PropertiesService.getScriptProperties(), key = "SGR_" + year;
+  let dates = [];
+  try {
+    const cached = JSON.parse(store.getProperty(key) || "[]");
+    if (Domain.calendar({}, {[year]:cached}).years.length) dates = cached;
+  } catch (_) {}
+  if (dates.length && Date.now() - Number(store.getProperty(key + "_AT") || 0) < 86400000)
+    return dates;
   try {
     const x = JSON.parse(
       UrlFetchApp.fetch(
@@ -31,12 +38,13 @@ function workday_(day, cfg) {
     );
     dates = x.data.map((h) => h.date);
     store.setProperty(key, JSON.stringify(dates));
+    store.setProperty(key + "_AT", String(Date.now()));
     health_("HOLIDAYS", "SGR · " + dates.length + " dates");
   } catch (err) {
     health_("HOLIDAYS", dates.length ? "Using cache" : "Calendar unavailable");
     if (!dates.length) throw Error("Check Selangor calendar");
   }
-  return !dates.includes(day);
+  return dates;
 }
 function once_(key, period, send) {
   const store = PropertiesService.getScriptProperties(),
@@ -61,8 +69,8 @@ function sendDailyFilterEmails() {
       cfg = readConfigMap_(red),
       today = day_(),
       errors = [];
-    if (!serviceHours_(today, Utilities.formatDate(new Date(), "Asia/Kuala_Lumpur", "HH")) ||
-        !workday_(today, cfg)) return;
+    const hour = Number(Utilities.formatDate(new Date(), "Asia/Kuala_Lumpur", "HH"));
+    if (hour !== 7 || !serviceHours_(today, hour) || !workday_(today, cfg)) return;
     try {
       checkSecretExpiration_(red, cfg);
     } catch (e) {
@@ -113,8 +121,7 @@ function sendTest_(ss, code, email, kind) {
   const cfg = readConfigMap_(getTargetSpreadsheet_("RED"));
   const recipient = cfg.TEST_RECIPIENT || email;
   if (kind === "weekly") weekly_(cfg, recipient);
-  else Domain.check(processSingleSheetReminder_(ss, readConfigMap_(ss), code, recipient),
-    "No actionable rows. No email sent.");
+  else processSingleSheetReminder_(ss, readConfigMap_(ss), code, recipient);
 }
 function weekly_(cfg, testTo) {
   const today = day_(),
@@ -138,7 +145,7 @@ function weekly_(cfg, testTo) {
       rows.filter((r) => r.late > 0).length,
       rows.filter((r) => r.late > 30).length,
       rows.filter(
-        (r) => r.notified && r.contact && r.contact < Domain.add(today, -7),
+        (r) => r.notified && r.contact && !(r.snooze > today) && r.contact < Domain.add(today, -7),
       ).length,
     ]);
   }
@@ -158,6 +165,13 @@ function weeklyHtml_(start, end, today, activity, open) {
   const summary = Domain.summarize(activity);
   const web = summary.reduce((n,u) => n + u.web, 0);
   const mail = summary.reduce((n,u) => n + u.email, 0);
+  const sources = ["notify","confirm"].map(type => {
+    const people = Domain.summarize(activity.filter(e => e.type === type));
+    const web = people.reduce((n,u) => n + u.web, 0);
+    const mail = people.reduce((n,u) => n + u.email, 0);
+    const pct = n => web + mail ? Math.round(100*n/(web+mail)) + "%" : "—";
+    return [type === "notify" ? "Notified" : "Confirm Done", web, pct(web), mail, pct(mail)];
+  });
   const staff = summary.map((u) => [
     u.actor,
     u.customers,
@@ -206,6 +220,10 @@ function weeklyHtml_(start, end, today, activity, open) {
     (staff.length ? "" : "No recorded activity.") +
     "<p>Notify &amp; Confirm · Dashboard " + web + " · Email " + mail +
     (web + mail ? " (" + Math.round(100 * mail / (web + mail)) + "% by email)" : "") + "</p>" +
+    "<h3>Work handled</h3>" +
+    table(["Team","Customers","Filters","Saved batches"],summary.map(u=>[u.actor,u.clients,u.filters,u.batches])) +
+    "<h3>Action sources</h3>" +
+    table(["Action","Dashboard","Web share","Email","Mail share"],sources) +
     "<p>Confirmed means customer agreement. Filter actions include repeat activity. Coverage starts at Phase 2 and excludes manual spreadsheet edits.</p><h3>Open work on " +
     today +
     "</h3>" +

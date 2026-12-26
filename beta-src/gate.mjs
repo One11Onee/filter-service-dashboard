@@ -68,9 +68,22 @@ export async function onRequest({ request, env }) {
     const sheet = b.sheet ?? (b.action === "session" ? "TEST" : "");
     const test = sheet === "TEST";
     if (!test && !["RED", "GREEN"].includes(sheet)) return deny();
-    const allowed = test ? ["session","read","history","audit","settings","save","configure"] : ["session","read"];
+    const allowed = test ? ["session","read","history","audit","settings","save","configure","report","mailView","mailCommit"] : ["session","read"];
     if (!allowed.includes(b.action)) return deny();
     const payload = {email,sheet,action:b.action};
+    if (b.action === "report") {
+      if (!["daily","weekly"].includes(b.kind) || !/^[a-f0-9-]{36}$/.test(b.requestId)) return deny();
+      Object.assign(payload,{kind:b.kind,requestId:b.requestId});
+    }
+    if (["mailView","mailCommit"].includes(b.action)) {
+      if (!/^\d+$/.test(b.id) || !["notify","confirm"].includes(b.type) ||
+          !/^[\w-]{1,90}$/.test(b.rev)) return deny();
+      Object.assign(payload,{id:b.id,type:b.type,rev:b.rev});
+      if (b.action === "mailCommit") {
+        if (!/^[a-f0-9-]{36}$/.test(b.batch)) return deny();
+        Object.assign(payload,{batch:b.batch,date:b.date});
+      }
+    }
     if (b.action === "history") {
       if (!/^\d+$/.test(b.cid)) return deny();
       payload.cid = b.cid;

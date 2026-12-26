@@ -127,6 +127,19 @@ function dispatch_(b, isolated = null) {
     }
     return out({ profile, rows });
   }
+  if (splitTest && typeof TEST_DELIVERY !== "undefined" && TEST_DELIVERY &&
+      ["report","mailView","mailCommit"].includes(b.action)) {
+    Domain.check(it && canEdit && code === "TEST", "IT in Normal mode only");
+    if (b.action === "report") return testReport_(ss, b, ctx);
+    const row = dataset_(ss, code).rows.find(r=>r.id === b.id);
+    Domain.check(row && row.usage && !row.archived && !row.notified &&
+      !(row.snooze > ctx.today) && Domain.view(row,ctx.today).status < 2 &&
+      (row.revision || "initial") === b.rev && ["notify","confirm"].includes(b.type),
+      "Expired TEST link");
+    if (b.action === "mailView") return {row,profile};
+    return writeBatch_(ss, code, [{type:b.type,id:row.id,base:row,date:b.date,group:b.batch}],
+      {...ctx,source:"Email"}, b.batch);
+  }
   if (isolated)
     Domain.check(
       !["link", "testMail"].includes(b.action) && b.source !== "Email",

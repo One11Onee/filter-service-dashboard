@@ -38,6 +38,7 @@ function dispatchEmailWithFallback_(
       try { health_(tag, "Accepted by Graph"); } catch (_) { /* Already accepted. */ }
       return;
     } catch (err) {
+      if (err.uncertain) throw err;
       Logger.log(
         `[${tag}] MS Graph failed, falling back to MailApp: ${err.message}`,
       );
@@ -104,7 +105,7 @@ function sendViaMsGraph_(toList, ccList, subject, htmlBody) {
 
   if (tokenResp.getResponseCode() !== 200) {
     throw new Error(
-      `Token HTTP ${tokenResp.getResponseCode()}: ${tokenResp.getContentText()}`,
+      `Token HTTP ${tokenResp.getResponseCode()}`,
     );
   }
 
@@ -125,7 +126,9 @@ function sendViaMsGraph_(toList, ccList, subject, htmlBody) {
     saveToSentItems: true,
   };
 
-  const mailResp = UrlFetchApp.fetch(sendUrl, {
+  let mailResp;
+  try {
+    mailResp = UrlFetchApp.fetch(sendUrl, {
     method: "post",
     contentType: "application/json",
     headers: { Authorization: "Bearer " + accessToken },
@@ -133,10 +136,13 @@ function sendViaMsGraph_(toList, ccList, subject, htmlBody) {
     muteHttpExceptions: true,
   });
 
+  } catch (_) {
+    throw Object.assign(Error("Graph acceptance unknown"), { uncertain:true });
+  }
   const code = mailResp.getResponseCode();
   if (code !== 202 && code !== 200) {
     throw new Error(
-      `Graph sendMail HTTP ${code}: ${mailResp.getContentText()}`,
+      `Graph sendMail HTTP ${code}`,
     );
   }
 }

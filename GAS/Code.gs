@@ -109,16 +109,17 @@ function processSingleSheetReminder_(ss, config, fallbackCode, testTo) {
 
   const lastRow = sheet.getLastRow();
   const lastCol = sheet.getLastColumn();
-  if (lastRow < 2) return;
+  Domain.check(lastRow >= 1, "Missing service headers");
 
   const headers = sheet
     .getRange(1, 1, 1, lastCol)
     .getValues()[0]
     .map((h) => String(h || "").trim());
   const colMap = buildHeaderIndexMap_(headers);
-  const rows = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+  Domain.check(["Name","Status","Notification Status","Filter ID"].every(k => headers.includes(k)), "Check reminder headers");
+  const rows = lastRow < 2 ? [] : sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
 
-  const tz = Session.getScriptTimeZone();
+  const tz = "Asia/Kuala_Lumpur";
   const now = new Date();
   const todayStart = new Date(
     now.getFullYear(),
@@ -228,7 +229,6 @@ function processSingleSheetReminder_(ss, config, fallbackCode, testTo) {
     }
   }
 
-  if (!pendingItems.length) return false;
   pendingItems.sort((a, b) => {
     const urgDiff = Number(b.isUrgent) - Number(a.isUrgent);
     if (urgDiff !== 0) return urgDiff;
@@ -241,7 +241,7 @@ function processSingleSheetReminder_(ss, config, fallbackCode, testTo) {
   const dateStamp = Utilities.formatDate(now, tz, "dd MMM yyyy");
   const titleEmoji = sheetCode === "RED" ? EMOJI.redDrop : EMOJI.chart;
 
-  const subject = `${titleEmoji} ${sheetLabel} · ${overdueCount} Overdue, ${dueSoonCount} Due Soon (${dateStamp})`;
+  const subject = !pendingItems.length ? `${titleEmoji} ${sheetLabel} · All Clear (${dateStamp})` : `${titleEmoji} ${sheetLabel} · ${overdueCount} Overdue, ${dueSoonCount} Due Soon (${dateStamp})`;
 
   const fullHtml = buildAppleAlignedReminderHtml_({
     sheetCode: sheetCode,

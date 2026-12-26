@@ -29,7 +29,7 @@ const names = {
 function field(k, v) {
   const label =
     names[k] ||
-    k
+    k.replace(/^SIM_/,"")
       .replace("NAME_", "Display name · ")
       .replace("ROLE_", "Email · ")
       .replace("ACCESS_", "Access · ")
@@ -37,7 +37,7 @@ function field(k, v) {
   const opts =
     k === "MODE"
       ? ["Normal", "Read Only", "Maintenance"]
-      : k.startsWith("ACCESS_")
+      : /^(SIM_)?ACCESS_/.test(k)
         ? ["None", "View", "Edit"]
         : [
               "MAIL_TEST",
@@ -75,7 +75,7 @@ function field(k, v) {
     k === "WEEKLY_DAY" ? "min=1 max=6 required" : k === "HIGHLIGHT" ? "min=0 max=36500 required" : "",
   );
 }
-export async function panel(request, refresh, code, beta = false) {
+export async function panel(request, refresh, code, beta = false, sessionHealth = {}) {
   const locked = code === "TEST" && !beta,
     sampleMode = code === "Sample";
   dialog("IT Panel", "<p id=loadingPanel role=status>Loading settings...</p>");
@@ -91,7 +91,7 @@ export async function panel(request, refresh, code, beta = false) {
   const { fields, health, issues = [], events = [], invalidRows = [] } = result;
   const groups = {
     General: /^AUTOSAVE_SECONDS|^MODE|^NOTICE|^HIGHLIGHT|^SHEET_LABEL/,
-    "Users & permissions": /^ROLE_|^NAME_|^ACCESS_/,
+    "Users & permissions": /^(SIM_)?(ROLE_|NAME_|ACCESS_)/,
     "Filter options": /^OPTIONS/,
     "Working calendar": /^WORK|^HOLIDAY/,
     "Notifications & email": /EMAIL|GRAPH|^DAILY|TEST/,
@@ -118,6 +118,8 @@ export async function panel(request, refresh, code, beta = false) {
             '">' +
             name +
             "</summary>" +
+            (name === "Users & permissions" && beta ? "<p>TEST policy preview only. Access stays locked to the signed-in IT account.</p>" : "") +
+            (name === "Weekly report" && beta ? "<p>Schedule settings are saved in TEST only. Automatic delivery stays off.</p>" : "") +
             (name === "Working calendar" ? "<p>Selangor · Mon–Fri and Saturday morning. Separate dates with commas (YYYY-MM-DD). A workday override takes priority over a public holiday.</p>" : "") +
             (name === "General" ? "<p>Highlighting is optional. It never sends a follow-up.</p>" : "") +
             entries.map(([k, v]) => field(k, v)).join("") +
@@ -131,17 +133,17 @@ export async function panel(request, refresh, code, beta = false) {
       ? "<p>Read only. Settings and email are disabled.</p>"
       : sampleMode
         ? "<p>Sample settings apply in this tab until reload. No email will be sent.</p>"
-        : beta ? "<p>TEST settings only. Email disabled.</p>" : "<p>Global settings are under RED. Separate multiple addresses or dates with commas. Dates use YYYY-MM-DD.</p>") +
+        : beta ? (result.testDelivery ? "<p>TEST only · Manual delivery to the IT inbox only.</p>" : "<p>TEST settings only. Email disabled.</p>") : "<p>Global settings are under RED. Separate multiple addresses or dates with commas. Dates use YYYY-MM-DD.</p>") +
       (invalidRows.length
         ? "<p>Check customer No. and Filter ID in rows " +
           e(invalidRows.join(", ")) +
           "</p>"
         : "") +
       "<details class=pref open><summary data-symbol=health>Service health</summary>" +
-      table(["Service", "Last result"], Object.entries(health).map(([label, value]) =>
+      table(["Service", "Last result"], Object.entries(sampleMode ? health : { ...health, ...sessionHealth }).map(([label, value]) =>
         [beta && code === "TEST" && label === "Sheet 1" ? "Customers / Filters" : label, value])) +
       "<p>Check filter IDs · " +
-      (issues.map(e).join(", ") || "No date or cycle flags") +
+      (issues.map(e).join(", ") || (Object.values(health).some(v=>String(v).startsWith("Check required")) ? "Data unavailable" : "No date or cycle flags")) +
       '</p></details><details class=pref><summary data-symbol=usage>Usage · latest 5,000 events</summary><select id="period">' +
       options([7, 30, 90], 30) +
       '</select> days<div id="usage"></div></details>' +
@@ -201,6 +203,11 @@ export async function panel(request, refresh, code, beta = false) {
       )
         return false;
       await request("configure", { patch, base });
+      if (beta && !sampleMode) {
+        const result = await request("settings");
+        const mismatch = Object.keys(patch).filter(k => result.fields[k] !== patch[k]);
+        if (mismatch.length) throw Error("Saved values differ. Reopen settings to review " + mismatch.join(", "));
+      }
       toast(sampleMode ? "Sample settings applied" : "Settings saved");
       await refresh();
     },
@@ -251,7 +258,7 @@ export async function panel(request, refresh, code, beta = false) {
       .join("");
   };
   $("period").onchange();
-  if (sampleMode || beta) {
+  if (sampleMode || (beta && (!result.testDelivery || (result.fields.MODE || "Normal") !== "Normal"))) {
     $("sample").previousElementSibling.remove();
     $("sample").remove();
     $("week").remove();
@@ -269,6 +276,11 @@ export async function panel(request, refresh, code, beta = false) {
     $("week").remove();
     return;
   }
+  if (beta) {
+    $("sample").previousElementSibling.textContent = "Manual TEST reports use TEST records only. Daily actions open the protected TEST site. No CC or BCC.";
+    $("sample").textContent = "Send TEST daily";
+    $("week").textContent = "Send TEST weekly";
+  }
   for (const [id, kind] of [
     ["sample", "daily"],
     ["week", "weekly"],
@@ -276,8 +288,9 @@ export async function panel(request, refresh, code, beta = false) {
     $(id).onclick = async () => {
       try {
         $(id).disabled = true;
-        await request("testMail", { kind });
-        toast("Test submitted");
+        if (beta && !confirm("Send the " + kind + " report from TEST to your IT inbox?")) return;
+        const result = await request(beta ? "report" : "testMail", { kind, requestId:crypto.randomUUID() });
+        toast(result.provider ? "Accepted by " + result.provider : "Test submitted");
       } catch (err) {
         toast(err.message);
       } finally {

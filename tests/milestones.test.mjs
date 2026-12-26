@@ -39,7 +39,7 @@ test("M5 closed Saturday noon onwards, before noon eligible",()=>{
   assert.ok(!x.workday_("2026-12-27",{}));
   assert.ok(!x.workday_("2026-12-28",{HOLIDAY_EXTRA:"2026-12-28"}));
 });
-test("M5 omit empty reminders, inactive, archived, notified and future snoozes",()=>{
+test("M5 send an all-clear when only inactive, archived, notified and snoozed rows remain",()=>{
   const x=fixture(), sent=[];
   const data=[["Name","Status","Filter ID","Machine Usage","Notification Status","Snooze Until"],
     ["Inactive","Pending Notification",1,false,false,""],["Closed","ARCHIVED",2,true,false,""],
@@ -49,8 +49,10 @@ test("M5 omit empty reminders, inactive, archived, notified and future snoozes",
   Object.assign(x,{dispatchEmailWithFallback_:(...args)=>sent.push(args),Session:{getScriptTimeZone:()=>"Asia/Kuala_Lumpur"},
     Utilities:{formatDate:()=>"2026-12-28"},asDay_:d=>d,day_:()=>"2026-12-28",readConfigMap_:()=>({}),getTargetSpreadsheet_:()=>ss});
   const run=()=>x.processSingleSheetReminder_(ss,{DASHBOARD_URL:"https://example.invalid",TO_EMAIL:"a@example.invalid"},"RED");
-  assert.equal(run(),false);
-  assert.equal(sent.length,0);
+  assert.equal(run(),true);
+  assert.equal(sent.length,1);
+  assert.match(sent[0][3],/All Clear/);
+  assert.match(sent.shift()[4],/No pending filter reminders/);
   data.push(["Ready","Pending Notification",5,true,false,"2026-12-28"]);
   assert.equal(run(),true);
   assert.match(sent[0][4],/Ready/);

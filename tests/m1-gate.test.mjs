@@ -28,7 +28,7 @@ function fixture(){
 }
 test('M1: no privileged action reaches either production sheet',async()=>{
   const {calls,run}=fixture();
-  for(const sheet of ['RED','GREEN'])for(const action of ['configure','save','link','testMail','audit','history','settings'])
+  for(const sheet of ['RED','GREEN'])for(const action of ['configure','save','link','testMail','audit','history','settings','report','mailView','mailCommit'])
     assert.equal((await run({sheet,action})).status,403);
   for(const extra of [{source:'Email'},{viewAs:'IT'},{token:'x'},{email:admin},{sheet:'other'}])
     assert.equal((await run({action:'session',...extra})).status,403);
@@ -59,4 +59,15 @@ test('M1: production reader rejects writes before accessing Google Sheets',()=>{
     const obj=box.doPost({postData:{contents:JSON.stringify({action,sheet,email:admin,token:'view'})}});
     assert.ok(obj.error);
   }
+});
+
+test("M5 reject recipient injection and never forward identity overrides",async()=>{
+  const {run,calls}=fixture();
+  const args={sheet:"TEST",action:"report",kind:"daily",requestId:crypto.randomUUID()};
+  assert.equal((await run({...args,email:"fake@example.invalid"})).status,403);
+  assert.equal((await run({...args,to:"other@example.invalid",cc:["staff"]})).status,200);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].b.to,undefined);
+  assert.equal(calls[0].b.cc,undefined);
+  assert.equal(calls[0].b.email,admin);
 });

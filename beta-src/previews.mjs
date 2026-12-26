@@ -6,7 +6,7 @@ for (const f of ["Domain","Code","Schedule"])
   vm.runInContext(readFileSync("GAS/" + f + ".gs","utf8"), box);
 const weekly = box.weeklyHtml_("2026-12-14","2026-12-20","2026-12-21",
   ["notify","notify","confirm","create","update"].map((type,i)=>({
-    type, cid:"1", sheet:"RED", actor:i < 3 ? "Alex" : "Sam", source:i===0?"Email":"Dashboard"
+    type, cid:i < 3 ? "1" : "2", id:["101","102","101","103","103"][i], batch:["A","A","B","C","D"][i], sheet:"RED", actor:i < 3 ? "Alex" : "Sam", source:i===0?"Email":"Dashboard"
   })), [["RED",12,7,2,3],["GREEN",6,2,1,1]]);
 const daily = box.buildAppleAlignedReminderHtml_({
   sheetCode:"RED",sheetLabel:"Sample service",titleEmoji:"",dateStamp:"21 Dec 2026",

@@ -279,7 +279,7 @@ button {
   background: var(--card);
   color: var(--text);
   height: clamp(30px, 2.25vw, 34px);
-  transition: all 0.22s var(--ease-ios);
+  transition: box-shadow 0.22s var(--ease-ios);
 }
 input:focus,
 .combo-display-btn:focus {
@@ -2227,3 +2227,13 @@ dialog .scroll,
   #paper .group-parent-row + tr { break-before:avoid }
 }
 .mail-preview { width:100%; height:min(55vh,530px); background:#fff; border:0; border-radius:12px; margin-block:10px }
+
+#metrics[hidden] { display:none }
+@media screen and (min-width:760px) and (max-width:1199px) {
+  #recordsTable td.col-left:nth-child(2) { min-width:clamp(112px,15vw,174px) }
+  #recordsTable .group-label { line-height: 1.4; padding-top:2px }
+  #recordsTable .group-parent-row .remark-cell { line-height:1.35 }
+}
+@media screen and (max-width:759px) {
+  #recordsTable td.col-left:nth-child(2) { min-width:150px }
+}

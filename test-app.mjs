@@ -14,7 +14,23 @@ const fn = (src, name) => {
   if (pos < 0) throw Error(name);
   return src.slice(pos, src.indexOf("\n}", pos) + 2);
 };
+const delivery = process.argv.includes("--it-mail");
+if (delivery && !split) throw Error("Requires isolated split build");
+let extras = [];
+if (delivery) {
+  const {daily,weekly}=await import("./app/mail-preview.js");
+  extras=[
+    "const TEST_DELIVERY = true;",
+    gas("Code").slice(gas("Code").indexOf("const EMOJI"),gas("Code").indexOf("function checkSecretExpiration_")),
+    fn(gas("Code"),"escapeHtml_"),fn(gas("Code"),"buildAppleAlignedReminderHtml_"),
+    fn(gas("Schedule"),"syncHolidays_"),fn(gas("Schedule"),"health_"),
+    fn(gas("Schedule"),"weeklyHtml_"),fn(gas("Delivery"),"sendViaMsGraph_"),
+    txt("beta-src/TestDelivery.gs"),
+    "function testSamples_(){return "+JSON.stringify({daily,weekly})+";}"
+  ];
+}
 const server = [
+  ...extras,
   ...(split ? ["const TEST_SPLIT_BUILD = true;", gas("Split")] : []),
   gas("Domain"),
   gas("Records"),
@@ -35,7 +51,7 @@ function doPost(e){
  const b=JSON.parse(e.postData.contents);
  if(!token||token!==b.token||b.sheet!=="TEST"||!b.email||b.viewAs||b.source||
  ${split ? 'b.email!==props.getProperty("SPLIT_IT_EMAIL")||' : ''}
- !["session","read","history","audit","settings"${split ? ',"save","configure"' : ''}].includes(b.action))return out({error:"Access denied"});
+ !["session","read","history","audit","settings"${split ? ',"save","configure"' : ''}${delivery ? ',"report","mailView","mailCommit"' : ''}].includes(b.action))return out({error:"Access denied"});
  if(!lock.tryLock(12000))return out({error:"Busy",retry:true});
  const ss=SpreadsheetApp.openById("${id}");
  if(ss.getName()!=="Itsaso - TEST")throw Error("Incorrect TEST workbook");
@@ -47,12 +63,13 @@ function doPost(e){
 `,
 ].join("\n");
 if (
-  /MailApp|GmailApp|UrlFetchApp|ScriptApp|SpreadsheetApp\.getActive|HtmlService/.test(
+  (!delivery && /MailApp|UrlFetchApp/.test(server)) ||
+  /GmailApp|ScriptApp|SpreadsheetApp\.getActive|HtmlService|sendDailyFilterEmails|dispatchEmailWithFallback_/.test(
     server,
   )
 )
   throw Error("unexpected service");
 new vm.Script(server);
 mkdirSync(".test-build", { recursive: true });
-writeFileSync(split ? ".test-build/SplitApi.gs" : ".test-build/TestApi.gs", server);
+writeFileSync(delivery ? ".test-build/SplitIT.gs" : split ? ".test-build/SplitApi.gs" : ".test-build/TestApi.gs", server);
 console.log(split ? "Built isolated TEST split API" : "Built TEST read-only API");

@@ -273,10 +273,16 @@ var Domain = (function () {
           create: 0,
           update: 0,
           archive: 0,
+          batches: new Set(),
+          clients: new Set(),
+          filters: new Set(),
           customers: new Set(),
           confirmed: new Set(),
         });
       const u = byUser.get(e.actor);
+      if (e.batch) u.batches.add(e.sheet + ":" + e.batch);
+      if (e.cid) u.clients.add(e.sheet + ":" + e.cid);
+      if (e.id) u.filters.add(e.sheet + ":" + e.id);
       if (["notify", "confirm"].includes(e.type)) {
         u[e.source === "Email" ? "email" : "web"]++;
         u[e.type === "notify" ? "customers" : "confirmed"].add(
@@ -288,6 +294,9 @@ var Domain = (function () {
     }
     return Array.from(byUser.values(), (u) => ({
       ...u,
+      batches: u.batches.size,
+      clients: u.clients.size,
+      filters: u.filters.size,
       customers: u.customers.size,
       confirmed: u.confirmed.size,
     }));

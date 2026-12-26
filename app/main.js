@@ -42,6 +42,7 @@ const params = new URLSearchParams(location.search);
 const beta = location.pathname.startsWith("/beta/");
 const demo = !beta && (location.protocol === "file:" || params.has("demo"));
 const test = () => service === "Test";
+let health = {};
 let syncState = "", lastUndo, readbackWarning = false;
 const sampleFields = {
   MODE: "Normal",
@@ -91,6 +92,8 @@ async function sampleRequest(action, data) {
     highlight: Number(next.HIGHLIGHT),
     print: next.PRINT,
     calendar: D.calendar(next),
+    notice: (!next.NOTICE_START || next.NOTICE_START <= localDay()) &&
+      (!next.NOTICE_END || next.NOTICE_END >= localDay()) ? next.NOTICE : "",
     mode: next.MODE,
     canEdit: next.MODE === "Normal",
     options: {
@@ -101,8 +104,6 @@ async function sampleRequest(action, data) {
     dataWarning: [
       "Sample only. Changes reset on reload.",
       next.MODE === "Normal" ? "" : next.MODE,
-      (!next.NOTICE_START || next.NOTICE_START <= localDay()) &&
-        (!next.NOTICE_END || next.NOTICE_END >= localDay()) ? next.NOTICE : "",
     ]
       .filter(Boolean)
       .join(" / "),
@@ -146,7 +147,18 @@ setInterval(() => {
 
 const request = (action, data = {}) => {
   if (test() || demo) throw Error("Test mode is isolated");
-  return api(action, { sheet: service, viewAs: as, ...data });
+  const target = service, stamp = epoch, start = performance.now();
+  const track = (ok) => {
+    if (target !== service || stamp !== epoch || !["save","read"].includes(action)) return;
+    const label = action === "read" ? "Last sync" : "Last save";
+    health[label] = (ok ? "OK" : "Failed") + " · " +
+      new Date().toLocaleTimeString("en-GB", { timeZone:"Asia/Kuala_Lumpur" }) +
+      " MYT · " + ((performance.now() - start)/1000).toFixed(2) + " s";
+  };
+  return api(action, { sheet: service, viewAs: as, ...data }).then(
+    result => { track(true); return result; },
+    error => { track(false); throw error; },
+  );
 };
 let lastInput, lastDay, pendingFrame;
 function updateViewport() {
@@ -234,20 +246,17 @@ function redraw() {
 function notice(force = false) {
   if (service === "TEST" && !p.canEdit && !p.dataWarning)
     p.dataWarning = "Read only. TEST data and settings cannot be changed here.";
-  if (p.dataWarning) {
-    $("notice").hidden = false;
-    $("notice").textContent = p.dataWarning;
-    $("updates").hidden = true;
-    return;
-  }
-  const k = "read:" + p.email;
+  const k = "read:" + p.email + ":" + service;
   $("updates").hidden = !p.notice;
-  $("notice").hidden =
-    !p.notice || (!force && localStorage.getItem(k) === p.notice);
-  $("notice").innerHTML = esc(p.notice) + " <button>Got it</button>";
+  const showNotice = p.notice && (force || localStorage.getItem(k) !== p.notice);
+  const bar = $("notice");
+  bar.hidden = !p.dataWarning && !showNotice;
+  bar.textContent = p.dataWarning || "";
+  if (!showNotice) return;
+  bar.insertAdjacentHTML("beforeend", (p.dataWarning ? " · " : "") + esc(p.notice) + " <button>Got it</button>");
   $("notice").querySelector("button").onclick = () => {
     localStorage.setItem(k, p.notice);
-    $("notice").hidden = true;
+    notice();
   };
 }
 function show() {
@@ -266,7 +275,7 @@ function show() {
   $("service").value = service;
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
-  $("user").title = "v2.0.0-beta.12";
+  $("user").title = "v2.0.0-beta.13";
   notice();
   redraw();
 }
@@ -281,6 +290,7 @@ async function load(target) {
   $("panel").hidden = $("audit").hidden = $("add").hidden = true;
   $("island").querySelector("button")?.remove();
   const id = ++epoch;
+  health = { "Last sync":"Not checked this session", "Last save":"No save this session" };
   $("island").classList.remove("expanded");
   $("islandText").textContent = "Ready";
   reset();
@@ -657,13 +667,16 @@ function handlers() {
   window.onafterprint = () => {
     delete $("paper").dataset.custom;
   };
-  $("panel").onclick = () =>
-    panel(
+  $("panel").onclick = () => {
+    if (q?.pending) return toast("Finish syncing before changing settings");
+    return panel(
       test() ? sampleRequest : request,
       test() ? show : refresh,
       test() ? "Sample" : service,
       !!p.beta,
+      { ...health },
     );
+  };
   $("audit").onclick = async () =>
     showHistory(
       test() ? [...testEvents].reverse() : (await request("audit")).events,
@@ -739,10 +752,17 @@ function handlers() {
   };
   for (const [id, k, vals] of [
     ["theme", "theme", ["auto", "dark", "light"]],
-    ["fold", "density", ["auto", "compact", "slim", "standard"]],
+    ["fold", "density", ["auto", "compact", "slim", "hidden", "standard"]],
   ]) {
     const root = document.documentElement;
     const update = () => {
+      if (k === "density") {
+        const density = root.dataset.density;
+        $("metrics").hidden = density === "hidden";
+        $("fold").textContent = density === "hidden" ? "Show KPIs" :
+          "KPI size · " + density;
+        requestAnimationFrame(updateViewport);
+      }
       if (k === "theme") {
         $("themeText").textContent = {
           auto: "Auto",
@@ -778,7 +798,7 @@ function handlers() {
       e.returnValue = true;
     }
   };
-  window.ononline = () => q?.retry();
+  // The online listener above retries transient failures only. A conflict needs review.
   window.onkeydown = (e) => {
     if (
       e.key === "Enter" &&
@@ -800,7 +820,8 @@ async function mail() {
     id = params.get("id"),
     rev = params.get("rev");
   service = params.get("sheet");
-  const { row, profile } = await request("link", { id, rev, type });
+  if (beta && service !== "TEST") throw Error("Only TEST email actions are available here");
+  const { row, profile } = await request(beta ? "mailView" : "link", { id, rev, type });
   const label = type === "notify" ? "Mark as notified" : "Confirm replacement";
   $("welcome").innerHTML =
     "<h2>" +
@@ -831,7 +852,8 @@ async function mail() {
         : ""),
     label,
     async (data) => {
-      await request("save", {
+      if (beta) await request("mailCommit", {type,id,rev,batch,date:data.get("date")});
+      else await request("save", {
         source: "Email",
         batch,
         ops: [{ type, id, base: row, date: data.get("date") }],
@@ -860,7 +882,7 @@ function error(e) {
 window.onunhandledrejection = (e) => error(e.reason);
 window.onerror = (msg) => toast(String(msg));
 handlers();
-if (!beta && !demo && params.has("action")) mail().catch(error);
+if (!demo && params.has("action")) mail().catch(error);
 else {
   if (demo) {
     $("service").innerHTML = "<option value=Test>Sample</option>";
