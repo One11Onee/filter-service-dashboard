@@ -81,7 +81,7 @@ export function expand(groups, closed) {
   for (const body of groups) {
     body.classList.toggle("is-collapsed", closed);
     body
-      .querySelector(".group-parent-row")
+      .querySelector(".group-toggle-icon")
       ?.setAttribute("aria-expanded", String(!closed));
   }
   if (reduced.matches) return;
@@ -241,7 +241,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (
     ["Enter", " "].includes(e.key) &&
-    e.target.matches(".kpi,.group-parent-row")
+    e.target.matches(".kpi")
   ) {
     e.preventDefault();
     e.stopPropagation();

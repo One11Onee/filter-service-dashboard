@@ -769,10 +769,6 @@ tr.group-parent-row:hover .group-toggle-icon {
   color: var(--primary);
   background: color-mix(in srgb, var(--primary) 12%, transparent);
 }
-tbody.customer-group.is-collapsed .group-toggle-icon,
-tbody.customer-group.is-collapsing .group-toggle-icon {
-  transform: rotate(-90deg);
-}
 
 tr.group-child-row {
   position: relative;
@@ -1280,9 +1276,54 @@ textarea {
 }
 :is(#recordsTable, #closingRows) .group-name-wrap {
   min-width: 0;
-  flex-wrap: wrap;
   gap: 4px;
   white-space: normal;
+}
+#recordsTable .group-parent-row .group-name-wrap {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  line-height: 20px;
+}
+#recordsTable .group-toggle-icon {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  transform: none;
+}
+#recordsTable .group-toggle-icon:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+#recordsTable .group-parent-row:hover .group-toggle-icon {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+#recordsTable .group-toggle-icon svg {
+  transition: transform 220ms var(--ease-ios), scale 125ms ease;
+}
+#recordsTable .group-toggle-icon[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  #recordsTable .group-toggle-icon svg { transition: none }
+}
+#recordsTable .group-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#recordsTable .group-label .group-pill {
+  margin-inline-start: 4px;
+  vertical-align: middle;
+  white-space: nowrap;
+  line-height: 14px;
+}
+#recordsTable .group-parent-row .remark-cell {
+  min-width: 0;
+  margin-inline-start: 24px;
+  max-width: calc(100% - 24px);
+}
+#recordsTable .group-parent-row .remark-cell:empty {
+  display: none;
 }
 :is(#recordsTable, #closingRows) .group-name-wrap b {
   overflow-wrap: anywhere;
@@ -1691,7 +1732,7 @@ dialog [role="alert"] {
   padding-inline: 2px;
   font-size: 10px;
 }
-:is(#recordsTable, #closingRows) .group-parent-row td:last-child {
+:is(#recordsTable, #closingRows) .group-parent-row td:last-child:has(.row-actions) {
   min-width: 156px;
 }
 :is(#recordsTable, #closingRows) .quick:has(span) {
@@ -1713,7 +1754,7 @@ dialog [role="alert"] {
   min-height: 22px;
 }
 :is(#recordsTable, #closingRows) .group-parent-row td {
-  padding-block: 10px;
+  padding-block: 6px;
 }
 :is(#recordsTable, #closingRows) tbody {
   overflow-anchor: none;
@@ -1752,7 +1793,7 @@ dialog [role="alert"] {
   :is(#recordsTable, #closingRows) .group-parent-row .row-actions .extra {
     position: static;
   }
-  :is(#recordsTable, #closingRows) .group-parent-row td:last-child {
+  :is(#recordsTable, #closingRows) .group-parent-row td:last-child:has(.row-actions) {
     min-width: 0;
   }
   .controls-right {
@@ -1771,10 +1812,8 @@ dialog [role="alert"] {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .group-toggle-icon {
-    transition:
-      transform 230ms cubic-bezier(0.2, 0.85, 0.3, 1),
-      color 0.16s;
+  #recordsTable .group-toggle-icon:active svg {
+    scale: .88;
   }
   .toolbar button:active,
   .multi-select-btn:active {

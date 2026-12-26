@@ -266,7 +266,7 @@ function show() {
   $("service").value = service;
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
-  $("user").title = "v2.0.0-beta.11";
+  $("user").title = "v2.0.0-beta.12";
   notice();
   redraw();
 }

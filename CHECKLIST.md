@@ -1,6 +1,13 @@
-# Phase 2 · v2.0.0-beta.11 验收清单
+# Phase 2 · v2.0.0-beta.12 验收清单
 
 独立 Beta 仅供 IT 验收。员工首页沿用原版。TEST 用于测试写入，RED 和 GREEN 仅可查看。不得用正式客户做写入测试。
+
+## Beta.12 客户行回归检查
+
+- [ ] 在长客户名称旁检查展开箭头与第一行对齐，名称与滤芯数量自然换行。浅色、深色、窄窗口各看一次。
+- [ ] 点击箭头、名称和整行空白处分别收起及展开。用 Tab 选中箭头，按 Enter 或空格。检查全部收起、搜索及重置后的方向。
+- [ ] 编辑备注、编辑客户及批量选择时不误收起。单滤芯不显示箭头，打印不出现操作按钮。
+- [ ] 本轮仅回退 Beta 时，恢复 main 的 2bc94d6579edfdbe4da6a7d6a6ffb91d114a3243 中 functions/beta/[[path]].js，配套开发源码为 874ff1922303543b175ff572830830f2a25e0df9。
 
 ## 本轮先验收 M3–M5
 
@@ -16,7 +23,7 @@
 
 - [ ] 分开记录本地测试、Sample、Cloudflare 部署、登录后的 TEST 实测。未完成真实联调前不发布 RC1。
 - [ ] 确认 TEST 无未保存更改或重试队列，再进行回退演练。保留原有缓存命名和待保存记录，不清理浏览器存储。
-- [ ] 如果仅需回退本轮 Beta，提取 main 的 bfe9989646740161ad06736a6c5118370c1f211a 中 functions/beta/[[path]].js，核对差异只有此路径，以新提交恢复。禁止重置整个 main。对应旧源码为 phase2-review 的 bd508ec6700ec8a32bdcc2d2722e9d8e9e20e2f5。回退不撤销已保存的表格记录。
+- [ ] 如果需回到 Beta.10，提取 main 的 bfe9989646740161ad06736a6c5118370c1f211a 中 functions/beta/[[path]].js，核对差异只有此路径，以新提交恢复。禁止重置整个 main。对应旧源码为 phase2-review 的 bd508ec6700ec8a32bdcc2d2722e9d8e9e20e2f5。回退不撤销已保存的表格记录。
 - [ ] 检查 Cloudflare 构建、员工首页、Access、Beta 版本号和只读边界。GAS 及表格回退另行处理，本轮不更新这些线上资源。
 
 本地复核依次执行 `node --test tests/*.test.mjs`、`node beta-src/previews.mjs --check`、`node beta-src/build.cjs`、`node beta-src/check-mount.mjs`。模拟计时只计内存更新与日期重算，不含浏览器渲染、网络和 Google。

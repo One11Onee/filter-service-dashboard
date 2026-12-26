@@ -50,7 +50,7 @@ export const testProfile = {
 };
 export function fixtures() {
   const names = [
-    "Orchard House",
+    "Orchard House Community Management",
     "Northlight Studio",
     "Willow Court",
     "Aster Works",

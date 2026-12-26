@@ -176,12 +176,15 @@ function groupHTML(items, f, p, paper) {
   const title =
     '<div class="group-name-wrap">' +
     (many && !paper
-      ? '<span class="group-toggle-icon">' + GROUP_CHEVRON_SVG + "</span>"
+      ? '<button type="button" class="group-toggle-icon" data-act="toggle" aria-label="Filters · ' +
+        e(r.name) + '" aria-expanded="' + !f.collapsed.has(r.cid) + '">' +
+        GROUP_CHEVRON_SVG + '</button><span class="group-label">'
       : "") +
     "<b>" +
     e(r.name) +
     "</b>" +
     (many ? badge("group-pill", items.length + " filters") : "") +
+    (many && !paper ? "</span>" : "") +
     "</div>";
   const note = editable
     ? '<button class="remark-cell quick" data-act="note" title="Edit Remark">' +
@@ -210,9 +213,8 @@ function groupHTML(items, f, p, paper) {
     html +=
       '<tr class="group-parent-row"' +
       attr +
-      ' data-act="toggle" tabindex="0" aria-expanded="' +
-      !f.collapsed.has(r.cid) +
-      '"><td><b>' +
+      (paper ? ">" : ' data-act="toggle">') +
+      '<td><b>' +
       e(r.cid) +
       '</b></td><td class="col-left">' +
       owner +
@@ -368,10 +370,11 @@ export function paint(rows, f, p) {
       body.innerHTML = html;
       body.signature = html;
     }
-    body.classList.toggle(
-      "is-collapsed",
-      f.collapsed.has(cid) && items.length > 1,
-    );
+    const collapsed = f.collapsed.has(cid) && items.length > 1;
+    if (body.classList.contains("is-collapsed") !== collapsed) {
+      body.classList.toggle("is-collapsed", collapsed);
+      body.querySelector(".group-toggle-icon")?.setAttribute("aria-expanded", String(!collapsed));
+    }
     if (body !== cursor) table.insertBefore(body, cursor);
     cursor = body.nextElementSibling;
   }
