@@ -221,11 +221,33 @@ var Domain = (function () {
     }
     return { rows: Array.from(map.values()), changes };
   }
+  function calendar(cfg, cached = {}) {
+    const list = key => String(cfg[key] || "").split(",").map(s => s.trim()).filter(Boolean);
+    const years = Object.keys(cached).filter(y => Array.isArray(cached[y]) &&
+      cached[y].length >= 10 && cached[y].every(v => date(v) && v.startsWith(y)));
+    return { off: list("HOLIDAY_EXTRA").concat(...years.map(y => cached[y])),
+      work: list("WORK_EXTRA"), years };
+  }
+  function validateSettings(cfg) {
+    const c = calendar(cfg);
+    check([...c.off, ...c.work].every(date), "Use comma-separated YYYY-MM-DD dates");
+    check(!c.work.some(d => c.off.includes(d)), "Remove conflicting workday overrides");
+    check(!cfg.NOTICE_START || date(cfg.NOTICE_START), "Check notice start");
+    check(!cfg.NOTICE_END || date(cfg.NOTICE_END), "Check notice end");
+    check(!cfg.NOTICE_START || !cfg.NOTICE_END || cfg.NOTICE_START <= cfg.NOTICE_END,
+      "Notice ends before it starts");
+    check(/^[0-9]+$/.test(cfg.HIGHLIGHT ?? "0") && Number(cfg.HIGHLIGHT || 0) <= 36500,
+      "Enter 0–36500 days for highlighting");
+    check(/^[1-6]$/.test(cfg.WEEKLY_DAY ?? "1"), "Select Monday to Saturday");
+    check(/^[0123](,[0123])*$/.test(cfg.PRINT), "Select a default print status");
+    check(/^(?:[1-9]|[1-5][0-9]|60)$/.test(cfg.AUTOSAVE_SECONDS ?? "10"),
+      "Choose 1 to 60 seconds");
+  }
   function summarize(events) {
     const byUser = new Map();
     for (const e of events) {
       if (
-        e.test ||
+        e.test || e.source === "Test" || e.sheet === "TEST" ||
         ![
           "notify",
           "confirm",
@@ -270,5 +292,5 @@ var Domain = (function () {
       confirmed: u.confirmed.size,
     }));
   }
-  return { check, date, add, view, apply, summarize, statuses, fields, edit };
+  return { calendar, validateSettings, check, date, add, view, apply, summarize, statuses, fields, edit };
 })();

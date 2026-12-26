@@ -193,7 +193,7 @@ test("batch writes only changed cells, audit and retry receipt in same Sheets ca
 });
 test("test mail replaces all recipients and strips live links", () => {
   let delivery;
-  box.readConfigMap_ = () => ({ ENABLE_MS_GRAPH: "TRUE" });
+  box.readConfigMap_ = () => ({ ENABLE_MS_GRAPH: "TRUE", ROLE_IT: "test@example.invalid" });
   box.health_ = () => {};
   box.sendViaMsGraph_ = (...args) => (delivery = args);
   box.dispatchEmailWithFallback_(

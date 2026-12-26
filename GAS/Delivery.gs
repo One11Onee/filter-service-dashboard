@@ -13,14 +13,15 @@ function dispatchEmailWithFallback_(
   for(const settings of [global,config]){
     Domain.check(settings.ENVIRONMENT!=="TEST" && String(settings.MAIL_ENABLED).toUpperCase()!=="FALSE","Mail disabled");
   }
-  const testing = !!testTo || mark_(global.MAIL_TEST);
+  const testing = testTo != null || mark_(global.MAIL_TEST);
   if (testing) {
     toList = splitEmails_(testTo || global.TEST_RECIPIENT);
     ccList = [];
-    Domain.check(toList.length === 1, "Specify one test recipient");
+    Domain.check(toList.length === 1 && /^[^@,;<>\s]+@[^@,;<>\s]+\.[^@,;<>\s]+$/.test(toList[0]) &&
+      inCsv_(toList[0], global.ROLE_IT), "Specify one IT test recipient");
     tag = "TEST";
     subject = "[TEST] " + subject;
-    const strip = (html) => html && html.replace(/href="[^"]*"/gi, "");
+    const strip = (html) => html && html.replace(/<\/?a\b[^>]*>/gi, "");
     htmlBody = strip(htmlBody);
     compactFallbackHtml = strip(compactFallbackHtml);
   }
@@ -34,7 +35,7 @@ function dispatchEmailWithFallback_(
   if (enableGraph) {
     try {
       sendViaMsGraph_(toList, ccList, subject, htmlBody);
-      health_(tag, "Accepted by Graph");
+      try { health_(tag, "Accepted by Graph"); } catch (_) { /* Already accepted. */ }
       return;
     } catch (err) {
       Logger.log(
@@ -73,7 +74,7 @@ function dispatchEmailWithFallback_(
     subject: mimeSubject,
     htmlBody: fallbackBody,
   });
-  health_(tag, "Accepted by MailApp");
+  try { health_(tag, "Accepted by MailApp"); } catch (_) { /* Already accepted. */ }
 }
 
 function sendViaMsGraph_(toList, ccList, subject, htmlBody) {
@@ -108,24 +109,6 @@ function sendViaMsGraph_(toList, ccList, subject, htmlBody) {
   }
 
   const accessToken = JSON.parse(tokenResp.getContentText()).access_token;
-
-  // Lightweight E5 developer activity heartbeat (low-frequency read-only Graph calls)
-  try {
-    UrlFetchApp.fetch(
-      `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(senderEmail)}?$select=id,displayName`,
-      {
-        headers: { Authorization: "Bearer " + accessToken },
-        muteHttpExceptions: true,
-      },
-    );
-    UrlFetchApp.fetch(
-      "https://graph.microsoft.com/v1.0/organization?$select=id,displayName",
-      {
-        headers: { Authorization: "Bearer " + accessToken },
-        muteHttpExceptions: true,
-      },
-    );
-  } catch (_) {}
 
   const sendUrl = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(senderEmail)}/sendMail`;
 

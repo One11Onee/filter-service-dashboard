@@ -21,6 +21,7 @@ import {
   printDialog,
   preparePaper,
 } from "./grid.js";
+import { selection } from "./calendar.js";
 import { edit, history as showHistory, actionMenu, operate } from "./editor.js";
 import { panel } from "./panel.js";
 import { filters, expand, motion } from "./interaction.js";
@@ -53,6 +54,15 @@ const sampleFields = {
   WEEKLY_ENABLED: "FALSE",
   WEEKLY_DAY: "1",
   HOLIDAY_EXTRA: "",
+  WORK_EXTRA: "",
+  NOTICE_START: "",
+  NOTICE_END: "",
+  ACCESS_ADMIN_A_RED: "Edit",
+  ACCESS_ADMIN_A_GREEN: "View",
+  WEEKLY_TO: "",
+  DAILY_DISABLED: "FALSE",
+  ENABLE_MS_GRAPH: "TRUE",
+  TO_EMAIL: "sample@example.invalid",
 };
 async function sampleRequest(action, data) {
   if (action === "settings")
@@ -80,6 +90,7 @@ async function sampleRequest(action, data) {
     autosave: Number(next.AUTOSAVE_SECONDS),
     highlight: Number(next.HIGHLIGHT),
     print: next.PRINT,
+    calendar: D.calendar(next),
     mode: next.MODE,
     canEdit: next.MODE === "Normal",
     options: {
@@ -90,7 +101,8 @@ async function sampleRequest(action, data) {
     dataWarning: [
       "Sample only. Changes reset on reload.",
       next.MODE === "Normal" ? "" : next.MODE,
-      next.NOTICE,
+      (!next.NOTICE_START || next.NOTICE_START <= localDay()) &&
+        (!next.NOTICE_END || next.NOTICE_END >= localDay()) ? next.NOTICE : "",
     ]
       .filter(Boolean)
       .join(" / "),
@@ -167,6 +179,7 @@ function redraw() {
   }
   metrics(rows, f);
   visible = selectRows(rows, f, $("search").value);
+  if (f.selected.size) f.selected = selection(visible, f.selected);
   const n = paint(visible, f, p);
   filters(f, p, redraw);
   $("count").textContent =
@@ -206,6 +219,7 @@ function redraw() {
           '<button class="' +
           cls +
           '"' +
+          (["Notify", "Confirm", "Snooze"].includes(s) ? " data-bulk" : "") +
           (f.selected.size === 0 && ["Notify", "Confirm", "Snooze"].includes(s)
             ? " disabled"
             : "") +
@@ -252,7 +266,7 @@ function show() {
   $("service").value = service;
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
-  $("user").title = "v2.0.0-beta.10";
+  $("user").title = "v2.0.0-beta.11";
   notice();
   redraw();
 }
@@ -537,8 +551,9 @@ async function act(type, r) {
       test()
         ? testEvents.filter((x) => x.cid === r.cid).reverse()
         : (await request("history", { cid: r.cid })).events,
+      r,
     );
-  return operate(type, [r], commit);
+  return operate(type, [r], commit, p.calendar);
 }
 function filter() {
   const get = (k) => [...new Set(rows.map((r) => r[k]).filter(Boolean))].sort();
@@ -694,6 +709,7 @@ function handlers() {
         ? f.selected.add(el.dataset.pick)
         : f.selected.delete(el.dataset.pick);
       $("bulk").querySelector("b").textContent = f.selected.size + " selected";
+      $("bulk").querySelectorAll("[data-bulk]").forEach(b => b.disabled = !f.selected.size);
       return;
     }
     if (el.dataset.act)
@@ -718,7 +734,7 @@ function handlers() {
     return operate(
       label.toLowerCase(),
       visible.filter((r) => f.selected.has(r.id)),
-      commit,
+      commit, p.calendar,
     );
   };
   for (const [id, k, vals] of [

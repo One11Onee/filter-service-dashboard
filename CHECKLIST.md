@@ -1,6 +1,25 @@
-# Phase 2 · v2.0.0-beta.10 验收清单
+# Phase 2 · v2.0.0-beta.11 验收清单
 
 独立 Beta 仅供 IT 验收。员工首页沿用原版。TEST 用于测试写入，RED 和 GREEN 仅可查看。不得用正式客户做写入测试。
+
+## 本轮先验收 M3–M5
+
+[IT Beta](https://itsaso.sqrtone.com/beta/) 使用当前 TEST 后端。[Sample](https://phase2-review.filter-service-dashboard.pages.dev/?demo) 使用虚构数据，刷新重置。Sample 的权限、日历与邮件设置用于试用界面，不连接正式服务。
+
+- [ ] M3 手动选择一条后，Notify、Confirm、Snooze 可用。缩小筛选范围后只处理仍显示的选项。单条 Confirm 直接生效，另选日期通过更多菜单。
+- [ ] M3 试用 Snooze、单滤芯联络历史和高亮。高亮默认关闭，通知后不自动催办。未同步州假期时请核对所选日期。
+- [ ] M3 打印预览先看客户与滤芯数量。检查横向多页、首屏六项汇总、重复表头、左右页脚和长备注。
+- [ ] M4 在 Sample 试用公告起止日期、权限、工作日、打印默认值及操作记录。真实 TEST 只显示已部署后端提供的字段。设置只用虚构内容。
+- [ ] M5 在 IT Panel 的 Email previews 展开 Weekly report 和 Daily reminder，检查老板周报中的客户数、滤芯数、来源和未完成项目。预览没有可执行链接。
+
+## M6 验收与回退
+
+- [ ] 分开记录本地测试、Sample、Cloudflare 部署、登录后的 TEST 实测。未完成真实联调前不发布 RC1。
+- [ ] 确认 TEST 无未保存更改或重试队列，再进行回退演练。保留原有缓存命名和待保存记录，不清理浏览器存储。
+- [ ] 如果仅需回退本轮 Beta，提取 main 的 bfe9989646740161ad06736a6c5118370c1f211a 中 functions/beta/[[path]].js，核对差异只有此路径，以新提交恢复。禁止重置整个 main。对应旧源码为 phase2-review 的 bd508ec6700ec8a32bdcc2d2722e9d8e9e20e2f5。回退不撤销已保存的表格记录。
+- [ ] 检查 Cloudflare 构建、员工首页、Access、Beta 版本号和只读边界。GAS 及表格回退另行处理，本轮不更新这些线上资源。
+
+本地复核依次执行 `node --test tests/*.test.mjs`、`node beta-src/previews.mjs --check`、`node beta-src/build.cjs`、`node beta-src/check-mount.mjs`。模拟计时只计内存更新与日期重算，不含浏览器渲染、网络和 Google。
 
 ## M2 验收 · 加载、保存与恢复
 

@@ -1,5 +1,6 @@
 import { esc as e, $, localDay } from "./store.js";
 import { dialog, input, check, options, table } from "./ui.js";
+import { shortcuts } from "./calendar.js";
 import D from "./domain.js";
 export function edit(all, p, save, r, note = false) {
   const group = r ? all.filter((x) => x.cid === r.cid && !x.archived) : [];
@@ -114,13 +115,19 @@ export function edit(all, p, save, r, note = false) {
     };
   }
 }
-export function history(events) {
+export function history(events, row) {
+  if (row) events = events.filter(x => String(x.id) === String(row.id) &&
+    ["notify","snooze","confirm","undo","restore"].includes(x.type));
   dialog(
-    "Activity",
-    table(
+    row ? "Contact history" : "Activity",
+    (row ? "<p>" + e(row.name) + " · " + e(row.item) + " · #" + e(row.id) +
+      (row.contact ? "<br>Last notified " + e(row.contact) + " · " + e(row.by || "—") : "") +
+      (row.snooze ? "<br>Snooze until " + e(row.snooze) : "") +
+      "</p><small>Saved contacts for this filter in the latest 60 customer events.</small>" : "") +
+    (events.length ? table(
       ["Time (MY)", "Filter ID", "Action", "By", "Source"],
       events.map((x) => [x.time, x.id, x.type, x.actor, x.source]),
-    ),
+    ) : "<p>No matching activity.</p>"),
   );
 }
 export function actionMenu(r, p, act) {
@@ -167,7 +174,8 @@ export function actionMenu(r, p, act) {
         }),
     );
 }
-export function operate(type, rows, save) {
+export function operate(type, rows, save, calendar) {
+  if (rows.length > 200) throw Error("Select up to 200 filters. Nothing changed.");
   if (!rows.length) throw Error("Select at least one filter");
   const today = localDay();
   const run = (date, reason = "") =>
@@ -182,6 +190,8 @@ export function operate(type, rows, save) {
     );
   if (type === "notify" || (type === "confirm" && rows.length === 1))
     return run(today);
+  const count = new Set(rows.map(r => r.cid)).size;
+  const choices = type === "snooze" ? shortcuts(today, calendar) : null;
   const date = type === "date" || type === "snooze" || type === "confirm";
   dialog(
     {
@@ -191,13 +201,17 @@ export function operate(type, rows, save) {
     }[type] || type + " filter?",
     "<p>" +
       rows.length +
-      " filters · " +
-      new Set(rows.map((r) => r.cid)).size +
-      " customers</p>" +
+      (rows.length === 1 ? " filter · " : " filters · ") + count +
+      (count === 1 ? " customer</p>" : " customers</p>") +
+      (choices ? '<div class="quick-days">' + choices.dates.map(([name,day]) =>
+        '<button type="button" data-day="' + day + '">' + name + '<small>' + day + '</small></button>'
+      ).join("") + "</div><p>Saturday mornings count. " +
+        (choices.provisional ? "Selangor holidays not fully synced. Check the date. " : "") +
+        "Snoozing does not contact the customer.</p>" : "") +
       (date
         ? input(
             "date",
-            "Date",
+            choices ? "Choose date" : "Date",
             type === "snooze" ? D.add(today, 1) : today,
             "date",
             type === "snooze"
@@ -208,4 +222,14 @@ export function operate(type, rows, save) {
     "Confirm",
     (d) => run(d.get("date"), d.get("reason")),
   );
+  if (choices) {
+    const date = $("modal").querySelector("[name=date]");
+    const buttons = $("modal").querySelectorAll("[data-day]");
+    date.oninput = () => buttons.forEach(b => b.setAttribute("aria-pressed", b.dataset.day === date.value));
+    buttons.forEach(b => b.onclick = () => {
+      date.value = b.dataset.day;
+      date.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    date.oninput();
+  }
 }

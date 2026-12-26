@@ -83,7 +83,14 @@ function dispatch_(b, isolated = null) {
     isolated ? splitTest && it && mode === "Normal" :
       (it || (mode === "Normal" && levels(code) === "Edit"));
   Domain.check(it || mode !== "Maintenance", "Maintenance in progress");
+  const calendars = {};
+  for (const y of [Number(ctx.today.slice(0,4)), Number(ctx.today.slice(0,4)) + 1]) {
+    try {
+      calendars[y] = JSON.parse(PropertiesService.getScriptProperties().getProperty("SGR_" + y) || "[]");
+    } catch (_) { /* Show provisional dates when cache is unavailable. */ }
+  }
   const profile = {
+    calendar: Domain.calendar(config, calendars),
     ...ctx,
     admin,
     it,

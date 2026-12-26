@@ -9,6 +9,8 @@ function keys_(code) {
       "HIGHLIGHT",
       "OPTIONS_RED_FILTER",
       "OPTIONS_CYCLES",
+      "HOLIDAY_EXTRA",
+      "WORK_EXTRA",
       "MODE",
     ];
   const own = [
@@ -153,10 +155,11 @@ function configure_(ss, code, b, email, isolated = null) {
     req.push(cell_(cfg.getSheetId(), row + 1, 1, v));
   }
   const settings = { ...current, ...b.patch };
+  Domain.validateSettings(settings);
   if (code === "RED" && mark_(settings.MAIL_TEST))
     Domain.check(
-      splitEmails_(settings.TEST_RECIPIENT).length === 1,
-      "Enter one test address",
+      splitEmails_(settings.TEST_RECIPIENT).length === 1 && inCsv_(settings.TEST_RECIPIENT.trim(), settings.ROLE_IT),
+      "Enter one IT test address",
     );
   if (req.length) {
     const audit = ss.getSheetByName("_Audit_Log");

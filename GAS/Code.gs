@@ -36,7 +36,7 @@ function checkSecretExpiration_(ss, config) {
   const daysLeft = Math.floor((expStart - todayStart) / 86400000);
 
   if (daysLeft <= SECRET_WARN_DAYS) {
-    const itRecipients = splitEmails_(config["ROLE_IT"] || config["TO_EMAIL"]);
+    const itRecipients = splitEmails_(config["ROLE_IT"]);
     if (itRecipients.length === 0) return;
 
     const ccList = [];
@@ -228,6 +228,7 @@ function processSingleSheetReminder_(ss, config, fallbackCode, testTo) {
     }
   }
 
+  if (!pendingItems.length) return false;
   pendingItems.sort((a, b) => {
     const urgDiff = Number(b.isUrgent) - Number(a.isUrgent);
     if (urgDiff !== 0) return urgDiff;
@@ -240,10 +241,7 @@ function processSingleSheetReminder_(ss, config, fallbackCode, testTo) {
   const dateStamp = Utilities.formatDate(now, tz, "dd MMM yyyy");
   const titleEmoji = sheetCode === "RED" ? EMOJI.redDrop : EMOJI.chart;
 
-  const subject =
-    pendingItems.length === 0
-      ? `${titleEmoji} ${sheetLabel} · All Clear (${dateStamp})`
-      : `${titleEmoji} ${sheetLabel} · ${overdueCount} Overdue, ${dueSoonCount} Due Soon (${dateStamp})`;
+  const subject = `${titleEmoji} ${sheetLabel} · ${overdueCount} Overdue, ${dueSoonCount} Due Soon (${dateStamp})`;
 
   const fullHtml = buildAppleAlignedReminderHtml_({
     sheetCode: sheetCode,
@@ -293,6 +291,7 @@ function processSingleSheetReminder_(ss, config, fallbackCode, testTo) {
     compactFallbackHtml,
     testTo,
   );
+  return true;
 }
 
 function buildAppleAlignedReminderHtml_(ctx) {

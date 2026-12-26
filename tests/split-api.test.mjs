@@ -154,3 +154,16 @@ test("M2: twenty fictional creates use one Sheets batchUpdate with twenty receip
   assert.equal(calls(),1);
   assert.equal(data._Audit_Log.length,21);
 });
+test("M4 TEST calendar and notices use conflict checks, never grant mail or user settings",()=>{
+  const {run,calls}=fixture();
+  const {fields}=run("settings");
+  assert.ok(!("ROLE_IT" in fields || "MAIL_TEST" in fields));
+  const patch={HOLIDAY_EXTRA:"2027-01-04",NOTICE_START:"2027-01-01",NOTICE_END:"2027-01-03"};
+  const base=Object.fromEntries(Object.keys(patch).map(k=>[k,fields[k]]));
+  assert.ok(run("configure",{base,patch:{...patch,NOTICE_END:"2026-12-31"}}).error);
+  assert.equal(calls(),0);
+  assert.ok(!run("configure",{base,patch}).error);
+  assert.ok(run("session").calendar.off.includes("2027-01-04"));
+  assert.ok(run("configure",{base,patch}).error);
+  assert.equal(calls(),1);
+});

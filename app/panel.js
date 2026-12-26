@@ -1,5 +1,6 @@
 import { esc as e, $, localDay } from "./store.js";
 import { dialog, input, options, table, toast, check } from "./ui.js";
+import { daily, weekly } from "./mail-preview.js";
 import D from "./domain.js";
 const names = {
   AUTOSAVE_SECONDS: "Autosave delay (1–60 seconds)",
@@ -71,7 +72,7 @@ function field(k, v) {
       : k === "HIGHLIGHT" || k === "WEEKLY_DAY"
         ? "number"
         : "text",
-    k === "WEEKLY_DAY" ? "min=1 max=6" : k === "HIGHLIGHT" ? "min=0" : "",
+    k === "WEEKLY_DAY" ? "min=1 max=6 required" : k === "HIGHLIGHT" ? "min=0 max=36500 required" : "",
   );
 }
 export async function panel(request, refresh, code, beta = false) {
@@ -92,14 +93,18 @@ export async function panel(request, refresh, code, beta = false) {
     General: /^AUTOSAVE_SECONDS|^MODE|^NOTICE|^HIGHLIGHT|^SHEET_LABEL/,
     "Users & permissions": /^ROLE_|^NAME_|^ACCESS_/,
     "Filter options": /^OPTIONS/,
-    "Mail & calendar": /EMAIL|GRAPH|^WEEKLY|^DAILY|^WORK|^HOLIDAY|TEST/,
+    "Working calendar": /^WORK|^HOLIDAY/,
+    "Notifications & email": /EMAIL|GRAPH|^DAILY|TEST/,
+    "Weekly report": /^WEEKLY/,
     "Print defaults": /^PRINT/,
   };
   const symbols = {
     General: "panel",
     "Users & permissions": "users",
     "Filter options": "filter",
-    "Mail & calendar": "mail",
+    "Working calendar": "date",
+    "Notifications & email": "mail",
+    "Weekly report": "usage",
     "Print defaults": "print",
   };
   const sections = Object.entries(groups)
@@ -113,6 +118,8 @@ export async function panel(request, refresh, code, beta = false) {
             '">' +
             name +
             "</summary>" +
+            (name === "Working calendar" ? "<p>Selangor · Mon–Fri and Saturday morning. Separate dates with commas (YYYY-MM-DD). A workday override takes priority over a public holiday.</p>" : "") +
+            (name === "General" ? "<p>Highlighting is optional. It never sends a follow-up.</p>" : "") +
             entries.map(([k, v]) => field(k, v)).join("") +
             "</details>"
         : "";
@@ -139,6 +146,18 @@ export async function panel(request, refresh, code, beta = false) {
       options([7, 30, 90], 30) +
       '</select> days<div id="usage"></div></details>' +
       sections +
+      '<details class=pref><summary data-symbol=mail>Email previews · Sample</summary>' +
+      '<p>Fictional data only. Links and delivery are disabled.</p>' +
+      [["Weekly report",weekly],["Daily reminder",daily]].map(([label,html]) =>
+        '<details><summary>' + label + '</summary><iframe class="mail-preview" sandbox title="' +
+        label + '" srcdoc="' + e(html) + '"></iframe></details>').join("") + "</details>" +
+      (code === "TEST" || sampleMode ? '<details class=pref><summary data-symbol=archive>Data &amp; backup</summary><p>TEST only · In Customers, update the shared name or remark once. In Filters, match the customer number and filter ID before changing the service date or cycle. Leave IDs, formulas and Sheet 1 intact.</p><p>Before returning to the dashboard, resolve any pending saves and refresh. Check the latest values before editing.</p></details>' : "") +
+      '<details class=pref><summary data-symbol=history>Recent audit</summary>' +
+      (events.length ? table(["Time (MY)", "Filter ID", "Action", "By", "Source"],
+        events.slice(-20).reverse().map(x => [x.time, x.id, x.type, x.actor, x.source])) : "<p>No recorded events.</p>") +
+      '</details><details class=pref><summary data-symbol=panel>Developer</summary><p>v' +
+      e(document.querySelector('meta[name=version]').content) + " · " + e(code) +
+      (beta ? " · IT only · RED and GREEN read only" : "") + "</p></details>" +
       '<p>Test sends use the saved test inbox or your signed-in address. Links are disabled.</p><button type="button" id="sample">Test daily</button> <button type="button" id="week">Test weekly</button>',
     locked ? null : sampleMode ? "Apply to Sample" : "Save settings",
     async (data) => {
@@ -169,6 +188,7 @@ export async function panel(request, refresh, code, beta = false) {
         }
       }
       if (!Object.keys(patch).length) return;
+      D.validateSettings({ ...fields, ...patch });
       if (
         !sampleMode &&
         !confirm(
@@ -206,6 +226,12 @@ export async function panel(request, refresh, code, beta = false) {
       (x) =>
         x.time.slice(0, 10) >= D.add(localDay(), 1 - Number($("period").value)),
     );
+    if (sampleMode || code === "TEST") {
+      const totals = ["notify", "confirm", "snooze"].map(type =>
+        [type, period.filter(x => x.type === type).length]);
+      $("usage").innerHTML = "<p>Excluded from staff reports.</p>" + table(["Action", "Test only"], totals);
+      return;
+    }
     $("usage").innerHTML = ["notify", "confirm"]
       .map(
         (type) =>

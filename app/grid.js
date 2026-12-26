@@ -249,7 +249,7 @@ function groupHTML(items, f, p, paper) {
     const highlight =
       p.highlight > 0 &&
       row.notified &&
-      row.contact &&
+      row.usage && !row.archived && !(row.snooze > p.today) && D.date(row.contact) &&
       D.add(row.contact, p.highlight) <= p.today;
     const pick =
       f.select && !paper && !row.archived
@@ -396,9 +396,9 @@ export function printDialog(rows, p) {
       .map((x, i) =>
         i === 3 && !p.senior
           ? ""
-          : check("s" + i, x, p.print.split(",").includes(String(i))),
+          : check("s" + i, x, String(p.print || "0,1").split(",").includes(String(i))),
       )
-      .join(""),
+      .join("") + '<p id="printCount" role="status"></p>',
     "Print Preview",
     (data) => {
       const selected = rows.filter((r) => data.has("s" + r.status));
@@ -409,6 +409,16 @@ export function printDialog(rows, p) {
       window.print();
     },
   );
+  const form = $("modal").querySelector("form");
+  form.onchange = () => {
+    const data = new FormData(form);
+    const matches = rows.filter(r => data.has("s" + r.status));
+    const count = new Set(matches.map(r => r.cid)).size;
+    $("printCount").textContent = count + (count === 1 ? " customer · " : " customers · ") +
+      matches.length + (matches.length === 1 ? " filter" : " filters");
+    form.querySelector("[type=submit]").disabled = !count;
+  };
+  form.onchange();
 }
 
 export function preparePaper(

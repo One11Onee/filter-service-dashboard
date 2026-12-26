@@ -50,6 +50,9 @@ function once_(key, period, send) {
     throw e;
   }
 }
+function serviceHours_(day, hour) {
+  return new Date(day).getUTCDay() !== 6 || Number(hour) < 12;
+}
 function sendDailyFilterEmails() {
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
@@ -58,12 +61,13 @@ function sendDailyFilterEmails() {
       cfg = readConfigMap_(red),
       today = day_(),
       errors = [];
+    if (!serviceHours_(today, Utilities.formatDate(new Date(), "Asia/Kuala_Lumpur", "HH")) ||
+        !workday_(today, cfg)) return;
     try {
       checkSecretExpiration_(red, cfg);
     } catch (e) {
       errors.push("Credentials");
     }
-    if (!workday_(today, cfg)) return;
     const test = mark_(cfg.MAIL_TEST);
     if (!mark_(cfg.DAILY_DISABLED))
       for (const code of ["RED", "GREEN"]) {
@@ -93,7 +97,14 @@ function sendDailyFilterEmails() {
         errors.push("Weekly");
       }
     }
-    if (errors.length) throw Error("Review delivery: " + errors.join(", "));
+    if (errors.length) {
+      const recipients = splitEmails_(cfg.ROLE_IT);
+      if (recipients.length) once_((test ? "TEST_" : "") + "ALERT", today, () =>
+        dispatchEmailWithFallback_(red, recipients, [], "Service check · " + today,
+          "<p>Review service health for " + errors.join(", ") + ".</p>", "ALERT",
+          null, test ? cfg.TEST_RECIPIENT : null));
+      throw Error("Review delivery: " + errors.join(", "));
+    }
   } finally {
     lock.releaseLock();
   }
@@ -102,7 +113,8 @@ function sendTest_(ss, code, email, kind) {
   const cfg = readConfigMap_(getTargetSpreadsheet_("RED"));
   const recipient = cfg.TEST_RECIPIENT || email;
   if (kind === "weekly") weekly_(cfg, recipient);
-  else processSingleSheetReminder_(ss, readConfigMap_(ss), code, recipient);
+  else Domain.check(processSingleSheetReminder_(ss, readConfigMap_(ss), code, recipient),
+    "No actionable rows. No email sent.");
 }
 function weekly_(cfg, testTo) {
   const today = day_(),
@@ -130,7 +142,23 @@ function weekly_(cfg, testTo) {
       ).length,
     ]);
   }
-  const staff = Domain.summarize(activity).map((u) => [
+  const html = weeklyHtml_(start, end, today, activity, open);
+  dispatchEmailWithFallback_(
+    getTargetSpreadsheet_("RED"),
+    splitEmails_(cfg.WEEKLY_TO || cfg.ROLE_BOSS),
+    [],
+    "Weekly service update · " + end,
+    html,
+    "WEEKLY",
+    null,
+    testTo,
+  );
+}
+function weeklyHtml_(start, end, today, activity, open) {
+  const summary = Domain.summarize(activity);
+  const web = summary.reduce((n,u) => n + u.web, 0);
+  const mail = summary.reduce((n,u) => n + u.email, 0);
+  const staff = summary.map((u) => [
     u.actor,
     u.customers,
     u.notify,
@@ -176,6 +204,8 @@ function weekly_(cfg, testTo) {
       staff,
     ) +
     (staff.length ? "" : "No recorded activity.") +
+    "<p>Notify &amp; Confirm · Dashboard " + web + " · Email " + mail +
+    (web + mail ? " (" + Math.round(100 * mail / (web + mail)) + "% by email)" : "") + "</p>" +
     "<p>Confirmed means customer agreement. Filter actions include repeat activity. Coverage starts at Phase 2 and excludes manual spreadsheet edits.</p><h3>Open work on " +
     today +
     "</h3>" +
@@ -190,14 +220,5 @@ function weekly_(cfg, testTo) {
       open,
     ) +
     "<p>Categories may overlap. Dates use Malaysia time.</p></div>";
-  dispatchEmailWithFallback_(
-    getTargetSpreadsheet_("RED"),
-    splitEmails_(cfg.WEEKLY_TO || cfg.ROLE_BOSS),
-    [],
-    "Weekly service update · " + end,
-    html,
-    "WEEKLY",
-    null,
-    testTo,
-  );
+  return html;
 }
