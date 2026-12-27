@@ -360,10 +360,9 @@ export function paint(rows, f, p, prioritizeViewport=false) {
   // On large expansions let the browser paint the first screen before laying
   // out the rest. The complete data set still drives selection, export and print.
   const split=prioritizeViewport && groups.length>cache.size+100;
-  const tail=split?document.createDocumentFragment():null;
-  let index=0;
+  const tail=[];
   const shape=[p.canEdit,p.senior,p.green,p.role,p.highlight,p.today,f.select].join(":");
-  for (const items of groups) {
+  function place(items) {
     const cid = String(items[0].cid);
     let body = cache.get(cid) || detached.get(items[0]);
     detached.delete(items[0]);
@@ -391,14 +390,12 @@ export function paint(rows, f, p, prioritizeViewport=false) {
       body.classList.toggle("is-collapsed", collapsed);
       body.querySelector(".group-toggle-icon")?.setAttribute("aria-expanded", String(!collapsed));
     }
-    if(split && index++>=24){
-      if(body===cursor)cursor=body.nextElementSibling;
-      tail.append(body);
-      detached.set(items[0],body);
-    }else{
-      if (body !== cursor) table.insertBefore(body, cursor);
-      cursor = body.nextElementSibling;
-    }
+    if (body !== cursor) table.insertBefore(body, cursor);
+    cursor = body.nextElementSibling;
+  }
+  for(let i=0;i<groups.length;i++){
+    if(split && i>=24)tail.push(groups[i]);
+    else place(groups[i]);
   }
   cache.forEach(b=>{
     if(b.items?.length && !f.select)detached.set(b.items[0],b);
@@ -407,14 +404,24 @@ export function paint(rows, f, p, prioritizeViewport=false) {
   table.removeAttribute("aria-busy");
   if(split){
     table.setAttribute("aria-busy","true");
-    const append=()=>{
-      if(pendingRows!==append)return;
-      pendingRows=null;
-      table.append(tail);
-      table.removeAttribute("aria-busy");
+    // Defer creating DOM as well as layout. Yield between batches so the
+    // first rows remain interactive. A newer paint cancels this generation.
+    cursor=null;
+    cache.clear();
+    let index=0;
+    const append=(all=false)=>{
+      if(pendingRows!==flush)return;
+      const end=all ? tail.length : Math.min(tail.length,index+32);
+      while(index<end)place(tail[index++]);
+      if(index<tail.length)requestAnimationFrame(()=>append());
+      else{
+        pendingRows=null;
+        table.removeAttribute("aria-busy");
+      }
     };
-    pendingRows=append;
-    requestAnimationFrame(()=>requestAnimationFrame(append));
+    const flush=()=>append(true);
+    pendingRows=flush;
+    requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>append())));
   }
   if (!groups.length)
     table.insertAdjacentHTML(

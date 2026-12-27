@@ -40,7 +40,8 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
     if(result.error)return route.fulfill({status:409,json:result});
     const profile=action==="session"?result:result.profile;
     if(profile)Object.assign(profile,{beta:true,service:"TEST",sheets:["TEST","RED","GREEN"]});
-    return route.fulfill({json:result,headers:{"Server-Timing":"google;dur=940, gas;dur=725, lock;dur=8"}});
+    if(action==="read")result._betaTiming={google:940,gas:725,lock:8};
+    return route.fulfill({json:result,headers:{"Server-Timing":"google;dur=940"}});
   });
   const open=()=>p.goto("http://localhost/beta/");
   const notify=p.locator("#recordsTable [data-act=notify]").first();

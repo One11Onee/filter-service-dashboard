@@ -80,7 +80,16 @@ test("TEST forwards numeric timing only, no-store replies and no client identity
   assert.equal(res.headers.get("cache-control"),"private, no-store");
   assert.match(res.headers.get("server-timing"),/^google;dur=\d+, gas;dur=95, lock;dur=1$/);
   assert.deepEqual(await res.json(),{ok:true});
+  const session=await run({action:"session",sheet:"TEST"});
+  const missing=await session.json();
+  assert.equal(missing._betaTiming.gas,undefined);
+  assert.ok(Number.isInteger(missing._betaTiming.google));
+  const saved=await run({action:"save",sheet:"TEST",ops:[{}],batch:"b".repeat(36)});
+  const payload=await saved.json();
+  assert.equal(payload._timing,undefined);
+  assert.equal(payload._betaTiming.gas,95);
+  assert.equal(payload._betaTiming.lock,1);
   for(const extra of [{email:""},{source:null},{token:false}])
     assert.equal((await run({action:"session",...extra})).status,403);
-  assert.equal(calls.length,1);
+  assert.equal(calls.length,3);
 });

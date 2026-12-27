@@ -18,13 +18,15 @@ export async function api(action, data = {}, observe = ()=>{}) {
     body: JSON.stringify({ ...data, action }),
     signal: AbortSignal.timeout(35000),
   });
-  observe(res.headers.get("Server-Timing"));
+  const timing=res.headers.get("Server-Timing");
   let body;
   try {
     body = await res.json();
   } catch {
     throw Error("Sign in again or check connection");
   }
+  observe(timing,body?._betaTiming);
+  if(body)delete body._betaTiming;
   if (body.error || !res.ok)
     throw Object.assign(Error(body.error || "Connection failed"), {
       permanent: !body.retry && res.status < 500,

@@ -199,6 +199,20 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   assert.equal(await p.locator("#grid tbody").count(),total);
   assert.equal(await p.locator("#grid .group-toggle-icon[aria-expanded=true]").count(),0);
   console.log("Large reset, interrupted KPI and immediate collapse passed",total);
+  await p.addInitScript(()=>{
+    const observer=new MutationObserver(()=>{
+      const grid=document.getElementById("recordsTable");
+      if(!grid?.tBodies.length)return;
+      window.initialGroups=grid.tBodies.length;
+      observer.disconnect();
+    });
+    observer.observe(document,{childList:true,subtree:true});
+  });
+  await p.reload();
+  await p.waitForFunction(()=>window.initialGroups);
+  assert.equal(await p.evaluate(()=>window.initialGroups),24);
+  await p.waitForFunction(n=>document.querySelectorAll("#grid tbody").length===n,total);
+  console.log("Warm first view and complete table verified",total);
   assert.deepEqual(errors,[]);
  } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

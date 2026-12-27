@@ -136,14 +136,17 @@ export async function onRequest({ request, env }) {
       p.previewReadOnly=!test;
       if (!test) p.dataWarning=sheet+" · Read only";
     }
-    const timing=["google;dur="+(Date.now()-started)];
+    const durations={google:Date.now()-started};
+    const timing=["google;dur="+durations.google];
     if(test && data._timing){
       for(const metric of ["gas","lock"]){
         const ms=data._timing[metric];
-        if(Number.isSafeInteger(ms)&&ms>=0)timing.push(metric+";dur="+ms);
+        if(Number.isSafeInteger(ms)&&ms>=0){durations[metric]=ms;timing.push(metric+";dur="+ms)}
       }
       delete data._timing;
     }
+    // A second transport keeps timing available when a proxy rewrites headers.
+    if(test && ["read","save","session"].includes(b.action))data._betaTiming=durations;
     return Response.json(data,{headers:{...headers,"Server-Timing":timing.join(", ")}});
   } catch {
     return failure(stage);

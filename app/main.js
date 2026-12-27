@@ -158,16 +158,16 @@ const request = (action, data = {}) => {
   if (test() || demo) throw Error("Test mode is isolated");
   const target = service, stamp = epoch, start = performance.now();
   const end=startRequest(action);
-  let timing;
+  let timing,report;
   const track = (ok) => {
-    end(ok,timing);
+    end(ok,timing,report);
     if (target !== service || stamp !== epoch || !["save","read"].includes(action)) return;
     const label = action === "read" ? "Last sync" : "Last save";
     health[label] = (ok ? "OK" : "Failed") + " · " +
       new Date().toLocaleTimeString("en-GB", { timeZone:"Asia/Kuala_Lumpur" }) +
       " MYT · " + ((performance.now() - start)/1000).toFixed(2) + " s";
   };
-  return api(action, { sheet: service, viewAs: as, ...data },value=>timing=value).then(
+  return api(action, { sheet: service, viewAs: as, ...data },(header,meta)=>{timing=header;report=meta}).then(
     result => { track(true); return result; },
     error => { track(false); throw error; },
   );
@@ -215,7 +215,7 @@ function redraw(prioritizeViewport=false) {
   metrics(rows, f);
   visible = selectRows(rows, f, $("search").value);
   if (f.selected.size) f.selected = selection(visible, f.selected);
-  const n = paint(visible, f, p, prioritizeViewport===true);
+  const n = paint(visible, f, p, prioritizeViewport===true || prioritizeViewport==="opening");
   filters(f, p, applyFilter);
   $("count").textContent =
     n.toLocaleString("en-US") + (n===1?" customer":" customers") + " · " +
@@ -305,9 +305,9 @@ function show() {
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
   showKeys(p.email,!!p.beta);
-  $("user").title = "v2.0.0-beta.21";
+  $("user").title = "v2.0.0-beta.21.1";
   notice();
-  redraw();
+  redraw("opening");
 }
 function reset() {
   f = defaults();
@@ -346,6 +346,7 @@ async function load(target) {
   p = null;
   syncUI("");
   $("workspace").hidden = true;
+  $("grid").replaceChildren();
   $("appToolbar").hidden = !beta || !$("service").options.length;
   $("welcome").hidden = false;
   const coldWelcome=beta&&!localStorage.getItem("beta-has:"+target);

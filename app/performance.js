@@ -9,11 +9,16 @@ const duration=n=>!Number.isFinite(n)?"—":n>=1000?(n/1000).toFixed(2)+" s":Mat
 export function startRequest(action){
   const s=stats, start=performance.now();
   s.calls++;
-  return (ok,header)=>{
+  return (ok,header,meta)=>{
     if(s!==stats)return;
     if(!ok)s.failed++;
     const rec={total:elapsed(start),ok};
     for(const [,k,v] of (header||"").matchAll(/\b(google|gas|lock);dur=(\d+)/g))rec[k]=Number(v);
+    if(meta){
+      rec.missing=!Number.isSafeInteger(meta.gas);
+      for(const key of ["google","gas","lock"])
+        if(Number.isSafeInteger(meta[key]) && meta[key]>=0)rec[key]=meta[key];
+    }
     s.actions.set(action,rec);
   };
 }
@@ -30,7 +35,7 @@ export function renderTime(start,kind){
     requestAnimationFrame(()=>requestAnimationFrame(()=>{s.first=elapsed(s.start)}));
   }
 }
-const labels={read:"Sync",save:"Save",session:"Access",settings:"IT settings",audit:"Audit",configure:"Update settings",history:"History",report:"Report",mailView:"Email preview",mailCommit:"Email action"};
+const labels={read:"Sync",save:"Save",session:"Session · incl. Google",settings:"IT settings",audit:"Audit",configure:"Update settings",history:"History",report:"Report",mailView:"Email preview",mailCommit:"Email action"};
 export function performanceView(){
   const s=stats, sync=s.actions.get("read"), save=s.actions.get("save");
   const card=(label,value)=>'<div><small>'+label+'</small><strong>'+value+'</strong></div>';
@@ -40,7 +45,7 @@ export function performanceView(){
   const timing=(title,r)=>section(title,r?
     line(r.ok?"Round trip":"Failed request",duration(r.total))+
     line("Google round trip",duration(r.google))+line("GAS execution",duration(r.gas))+
-    line("Lock wait",duration(r.lock)):line("No request yet","—"));
+    line("Lock wait",duration(r.lock))+(r.missing?line("GAS timing","Not returned by TEST"):""):line("No request yet","—"));
   const rest=Array.from(s.actions,([k,r])=>k==="read"||k==="save"?"":line(labels[k]||"Request",(r.ok?"":"Failed · ")+duration(r.total))).join("");
   return hero+section("Dashboard",line("Local snapshot",s.cache)+line("Cache lookup",duration(s.lookup))+
     line("Last render · JS",duration(s.render))+line("Last filter · JS",duration(s.filter)))+
