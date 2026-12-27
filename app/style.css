@@ -2477,3 +2477,10 @@ dialog .action-set.destructive button.menu,dialog .action-set.destructive button
 .activity-view .scroll{max-height:56vh;overflow:auto}
 .activity-view .activity-content>p:only-child{padding-block:60px;text-align:center;color:var(--muted)}
 @media(max-width:1150px){.controls-left .multi-select-btn{min-width:0;gap:4px}.controls-left .filter-icon{width:14px}}
+
+#modal .ip .ip-line select{width:auto;min-width:112px;max-width:52%;margin:0;text-align:center;border-radius:10px;background-color:var(--ip-fill);color:var(--ip-key)}
+#modal .ip #restoreKeys{color:var(--ip-blue);justify-content:center}
+#modal .ip #restoreKeys:disabled{opacity:.5;cursor:default}
+#metrics .kpi{transition:transform .25s var(--spring),border-color .2s,box-shadow .2s,background-color .2s}
+#metrics .kpi[aria-pressed=true]{background-color:color-mix(in srgb,var(--primary) 8%,var(--kpi-bg))}
+@media(prefers-reduced-motion:reduce){#metrics .kpi{transition:none}}

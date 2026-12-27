@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="version" content="2.0.0-beta.19"><title>Filter Service &amp; Dispatch Dashboard</title>
+    <meta name="version" content="2.0.0-beta.20"><title>Filter Service &amp; Dispatch Dashboard</title>
     <link rel="stylesheet" href="/app/style.css" />
   </head>
   <body>
@@ -110,7 +110,7 @@
             </div>
             <div class="controls-right">
               <span class="kbd-hint"
-                ><b>Shift+N</b> or <b>Enter</b> to add · <b>Ctrl+P</b> to print</span
+                ><span id="addHint"></span><b>Ctrl+P</b> to print</span
               ><span id="count"></span>
               <button id="printQuick" data-symbol="print" aria-label="Print" title="Print (Ctrl+P)">Print</button>
               <details id="tools">

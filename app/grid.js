@@ -18,15 +18,16 @@ export const defaults = () => ({
   select: false,
 });
 function totals(rows) {
-  const live = rows.filter(active),
-    n = [0, 1, 2].map(
-      (s) => live.filter((r) => r.usage && r.status === s).length,
-    );
-  n.push(
-    live.length,
-    live.filter((r) => r.approval === "PENDING_DELETE").length,
-    Math.max(0, ...live.filter((r) => r.usage).map((r) => r.late)) + "d",
-  );
+  const n=[0,0,0,0,0,0];
+  for(const r of rows){
+    if(!active(r))continue;
+    n[3]++;
+    if(r.approval==="PENDING_DELETE")n[4]++;
+    if(!r.usage)continue;
+    if(r.status>=0&&r.status<3)n[r.status]++;
+    n[5]=Math.max(n[5],r.late||0);
+  }
+  n[5]+="d";
   return n;
 }
 export function metrics(rows, f) {
@@ -335,7 +336,14 @@ export function collapseControl(closed){
   const label=closed?"Expand All":"Collapse All";
   if($("collapseLabel").textContent!==label)$("collapseLabel").textContent=label;
 }
-export function paint(rows, f, p) {
+// Keep the most recent detached group per row for backspacing and filter resets.
+const detached=new WeakMap();
+let pendingRows;
+export function finishRows(){
+  pendingRows?.();
+}
+export function paint(rows, f, p, prioritizeViewport=false) {
+  pendingRows=null;
   const wrap = $("grid");
   if (!wrap.firstElementChild)
     wrap.innerHTML = '<table id="recordsTable"></table>';
@@ -349,18 +357,16 @@ export function paint(rows, f, p) {
   const cache = new Map(Array.from(table.tBodies, (b) => [b.dataset.cid, b]));
   const groups = ordered(rows, f, p, false);
   let cursor = table.tHead.nextElementSibling;
+  // On large expansions let the browser paint the first screen before laying
+  // out the rest. The complete data set still drives selection, export and print.
+  const split=prioritizeViewport && groups.length>cache.size+100;
+  const tail=split?document.createDocumentFragment():null;
+  let index=0;
+  const shape=[p.canEdit,p.senior,p.green,p.role,p.highlight,p.today,f.select].join(":");
   for (const items of groups) {
-    const cid = items[0].cid;
-    let body = cache.get(cid);
-    const shape = [
-      p.canEdit,
-      p.senior,
-      p.green,
-      p.role,
-      p.highlight,
-      p.today,
-      f.select,
-    ].join(":");
+    const cid = String(items[0].cid);
+    let body = cache.get(cid) || detached.get(items[0]);
+    detached.delete(items[0]);
     const stable =
       body &&
       !f.select &&
@@ -385,10 +391,31 @@ export function paint(rows, f, p) {
       body.classList.toggle("is-collapsed", collapsed);
       body.querySelector(".group-toggle-icon")?.setAttribute("aria-expanded", String(!collapsed));
     }
-    if (body !== cursor) table.insertBefore(body, cursor);
-    cursor = body.nextElementSibling;
+    if(split && index++>=24){
+      if(body===cursor)cursor=body.nextElementSibling;
+      tail.append(body);
+      detached.set(items[0],body);
+    }else{
+      if (body !== cursor) table.insertBefore(body, cursor);
+      cursor = body.nextElementSibling;
+    }
   }
-  cache.forEach((b) => b.remove());
+  cache.forEach(b=>{
+    if(b.items?.length && !f.select)detached.set(b.items[0],b);
+    b.remove();
+  });
+  table.removeAttribute("aria-busy");
+  if(split){
+    table.setAttribute("aria-busy","true");
+    const append=()=>{
+      if(pendingRows!==append)return;
+      pendingRows=null;
+      table.append(tail);
+      table.removeAttribute("aria-busy");
+    };
+    pendingRows=append;
+    requestAnimationFrame(()=>requestAnimationFrame(append));
+  }
   if (!groups.length)
     table.insertAdjacentHTML(
       "beforeend",

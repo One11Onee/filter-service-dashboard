@@ -5,6 +5,19 @@ export function motion(node, frames, ms = 220) {
   return node.animate(frames, { duration: ms, easing: ease });
 }
 
+// One response per surface. Rapid filter changes replace rather than queue motion.
+const feedback=new WeakMap();
+function playLatest(node,frames,ms){
+  if(!node)return;
+  feedback.get(node)?.cancel();
+  const animation=motion(node,frames,ms);
+  if(animation)feedback.set(node,animation);
+}
+export function filterFeedback(control,grid,count){
+  playLatest(control,[{scale:".97"},{scale:"1.012",offset:.62},{scale:"1"}],230);
+  playLatest(grid,[{opacity:.65,translate:"0 4px"},{opacity:1,translate:"0 0"}],185);
+  playLatest(count,[{opacity:.35,translate:"0 3px"},{opacity:1,translate:"0 0"}],205);
+}
 const flights = new WeakMap();
 export function reveal(node, open, kind="section", finish=()=>{}) {
   const prior=flights.get(node);

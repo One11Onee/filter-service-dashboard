@@ -19,6 +19,7 @@ import {
   metrics,
   selectRows,
   paint,
+  finishRows,
   collapseControl,
   printDialog,
   preparePaper,
@@ -26,6 +27,7 @@ import {
 import { selection } from "./calendar.js";
 import { edit, history as showHistory, actionMenu, operate } from "./editor.js";
 import { panel, warmSettings, clearSettings, recentAudit } from "./panel.js";
+import { shortcut, showKeys } from "./shortcuts.js";
 import { filters, expand, motion, rowFeedback } from "./interaction.js";
 let p,
   service,
@@ -182,7 +184,14 @@ for (const el of document.querySelectorAll(
 ))
   observer.observe(el);
 window.addEventListener("resize", updateViewport);
-function redraw() {
+import { filterFeedback } from "./motion.js";
+function applyFilter(control){
+  cancelAnimationFrame(pendingFrame);
+  $("grid").scrollTop=0;
+  redraw(true);
+  filterFeedback(control,$("grid"),$("count"));
+}
+function redraw(prioritizeViewport=false) {
   p.today = localDay();
   let predicted = server;
   try {
@@ -201,15 +210,15 @@ function redraw() {
   metrics(rows, f);
   visible = selectRows(rows, f, $("search").value);
   if (f.selected.size) f.selected = selection(visible, f.selected);
-  const n = paint(visible, f, p);
-  filters(f, p, redraw);
+  const n = paint(visible, f, p, prioritizeViewport===true);
+  filters(f, p, applyFilter);
   $("count").textContent =
     n.toLocaleString("en-US") + (n===1?" customer":" customers") + " · " +
     visible.length.toLocaleString("en-US") + " of " +
     rows.length.toLocaleString("en-US") + (rows.length===1?" filter":" filters");
   const pending = rows.filter((r) => r.approval === "PENDING_DELETE");
   $("approvalCard").hidden = !pending.length || !p.senior || !p.canEdit;
-  $("approvalCard").innerHTML =
+  if(!$("approvalCard").hidden)$("approvalCard").innerHTML =
     "<b>Pending Deletion Approvals</b>" +
     pending
       .map(
@@ -224,7 +233,7 @@ function redraw() {
       )
       .join("");
   $("bulk").hidden = !f.select;
-  $("bulk").innerHTML =
+  if(f.select)$("bulk").innerHTML =
     "<b>" +
     f.selected.size +
     " selected</b> " +
@@ -289,7 +298,8 @@ function show() {
   $("service").value = service;
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
-  $("user").title = "v2.0.0-beta.19";
+  showKeys(p.email,!!p.beta);
+  $("user").title = "v2.0.0-beta.20";
   notice();
   redraw();
 }
@@ -569,6 +579,7 @@ function commit(ops) {
 }
 async function act(type, r) {
   if (type === "toggle") {
+    finishRows();
     const closed = !f.collapsed.has(r.cid);
     if (closed) f.collapsed.add(r.cid);
     else f.collapsed.delete(r.cid);
@@ -630,7 +641,7 @@ function filter() {
       for (const k of ["usage", "notified", "model", "cycles"])
         if (d.has(k)) f[k] = d.get(k);
       f.approval = false;
-      redraw();
+      applyFilter($("filters"));
     },
   );
 }
@@ -666,12 +677,12 @@ function handlers() {
     f.selected.clear();
     cancelAnimationFrame(pendingFrame);
     pendingFrame = requestAnimationFrame(() => {
-      if (p) redraw();
+      if (p){$("grid").scrollTop=0;redraw(true)}
     });
   };
   $("reset").onclick = () => {
     reset();
-    redraw();
+    applyFilter($("reset"));
   };
   $("select").onclick = () => {
     f.select = !f.select;
@@ -679,6 +690,7 @@ function handlers() {
     redraw();
   };
   $("collapse").onclick = () => {
+    finishRows();
     const fold = $("collapse").dataset.closed!=="true";
     const groups = [...$("grid").querySelectorAll(".group-parent-row")].map(
       (x) => x.parentNode,
@@ -727,7 +739,7 @@ function handlers() {
     f.sort = i === 5 ? "late" : "cid";
     f.dir = i === 5 ? -1 : 1;
     f.selected.clear();
-    redraw();
+    applyFilter(b);
   };
   $("approvalCard").onclick = $("grid").onclick = (ev) => {
     const el = ev.target.closest("button,input,th,[data-act]") || ev.target;
@@ -822,22 +834,12 @@ function handlers() {
   // The online listener above retries transient failures only. A conflict needs review.
   window.onkeydown = (e) => {
     if(e.defaultPrevented||e.isComposing)return;
-    if(e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&e.key.toLowerCase()==="n"){
-      if($("modal").open || e.target.isContentEditable ||
-         e.target.closest?.('input,textarea,select,[role="textbox"],[role="combobox"]'))return;
-      if(!p?.canEdit||$("workspace").hidden||$("add").hidden)return;
+    const action=shortcut(e);
+    if(action && !$("workspace").hidden && !$("modal").open && !$(action).hidden &&
+       (action==="add" ? p?.canEdit : p?.it)){
       e.preventDefault();
-      if(!e.repeat)$("add").click();
+      if(!e.repeat)$(action).click();
       return;
-    }
-    if (
-      e.key === "Enter" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !$("workspace").hidden &&
-      p?.canEdit &&
-      !$("modal").open &&
-      e.target === document.body
-    ) {
-      e.preventDefault();
-      $("add").click();
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p" && p) {
       e.preventDefault();

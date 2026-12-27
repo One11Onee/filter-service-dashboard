@@ -85,6 +85,33 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   await p.keyboard.press("Shift+N");
   assert.equal(await p.inputValue("#modal [name=name]"),"DraftN");
   await esc();
+  await click("#panel");await click("[data-open=general]");
+  await p.selectOption("[name=ADD_KEY]","J");
+  await p.selectOption("[name=PANEL_KEY]","J");
+  assert.ok(await p.isDisabled("#modal [type=submit]"));
+  await p.selectOption("[name=PANEL_KEY]","I");
+  await p.locator("[name=ADD_ENTER]").click();
+  await submit();await wait("[data-page=review]:visible");await submit();
+  await p.locator("dialog[open]").waitFor({state:"hidden"});
+  assert.equal(requests.includes("configure"),false);
+  assert.equal(await p.getAttribute("#add","aria-keyshortcuts"),"Shift+J");
+  await p.keyboard.press("Shift+J");await wait("#modal [name=name]");await esc();
+  await p.keyboard.press("Shift+I");await click("[data-open=general]");
+  assert.equal(await p.inputValue("[name=ADD_KEY]"),"J");
+  await click("#restoreKeys");await submit();await submit();
+  await p.locator("dialog[open]").waitFor({state:"hidden"});
+  assert.equal(await p.getAttribute("#add","aria-keyshortcuts"),"Shift+N Enter");
+  assert.equal(requests.includes("configure"),false);
+  await click("#statusMultiSelect button");await click("#statusMultiSelect input");await click("#statusMultiSelect input");
+  assert.ok(await p.locator("#grid").innerText().then(x=>x.includes("No matching")));
+  await esc();await click("#reset");
+  assert.ok(await p.evaluate(()=>{
+    const k=document.querySelector("#metrics [data-k='2']");
+    k.click();
+    return k.getAnimations().length>0 && document.getElementById("grid").getAnimations().length>0;
+  }));
+  await click("#reset");
+  console.log("Local shortcut review, collision, reset and filter feedback passed");
   holdAudit="next";
   const sent=p.waitForRequest(req=>req.url().endsWith("/api")&&req.postDataJSON().action==="audit");
   await click("#audit");await sent;
@@ -141,6 +168,37 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   await p.locator("#bulk").getByText("Snooze",{exact:true}).click();
   await click("[data-day]");await submit();await save();assert.ok(run("read").rows.some(x=>x.snooze));
   console.log("Two-filter confirmation, sort, metrics, history and snooze passed");
+  for(let i=1000;i<1425;i++){
+    data.Customers.push([i,"Community Management "+i,"Fictional"]);
+    for(let j=0;j<3;j++)data.Filters.push([i*3+j,i,"Carbon "+j,true,"2025-01-01",180,"","","Normal",false]);
+  }
+  await click("#refresh");
+  await p.waitForFunction(()=>document.querySelectorAll("#grid tbody").length>=425);
+  const total=await p.locator("#grid tbody").count();
+  const narrow=async()=>{
+    await p.fill("#search","Community Management 1234");
+    await p.waitForFunction(()=>document.querySelectorAll("#grid tbody").length===1);
+  };
+  await narrow();
+  const first=await p.evaluate(()=>{
+    document.getElementById("reset").click();
+    const n=document.querySelectorAll("#grid tbody").length;
+    document.querySelector("#metrics [data-k='1']").click();
+    return n;
+  });
+  assert.ok(first>0&&first<total);
+  await p.waitForTimeout(400);
+  assert.equal(await p.locator("#grid tbody:has-text('Community Management')").count(),0);
+  await click("#reset");
+  await p.waitForFunction(n=>document.querySelectorAll("#grid tbody").length===n,total);
+  await narrow();
+  await p.evaluate(()=>{
+    document.getElementById("reset").click();
+    document.getElementById("collapse").click();
+  });
+  assert.equal(await p.locator("#grid tbody").count(),total);
+  assert.equal(await p.locator("#grid .group-toggle-icon[aria-expanded=true]").count(),0);
+  console.log("Large reset, interrupted KPI and immediate collapse passed",total);
   assert.deepEqual(errors,[]);
  } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

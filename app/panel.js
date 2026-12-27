@@ -2,7 +2,9 @@ import { esc as e, $, localDay } from "./store.js";
 import { dialog, input, table, toast } from "./ui.js";
 import { daily, weekly } from "./mail-preview.js";
 import D from "./domain.js";
+import { readKeys, saveKeys, keyControls, keyNames, resetKeys, shortcutLabel } from "./shortcuts.js";
 const names = {
+  ...keyNames,
   AUTOSAVE_SECONDS: "Autosave delay (1–60 seconds)",
   MODE: "Service mode",
   NOTICE: "Notice",
@@ -131,7 +133,9 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
     block("Delivery",mailInfo+pick("TO_EMAIL","CC_EMAILS","ENABLE_MS_GRAPH","TEST_RECIPIENT","MAIL_TEST"))+
     (beta?note("Manual sends use TEST records. Daily links open the protected dashboard."):"")+
     preview("Daily reminder",daily,"sample","daily")+preview("Weekly report",weekly,"week","weekly"),"graph recipients send preview inbox weekly report day schedule daily pause boss reminders");
-  page(b,"general","General","panel","#737f93","",block("Saving & follow-up",pick("AUTOSAVE_SECONDS","HIGHLIGHT","SHEET_LABEL"))+block("Announcement",pick("NOTICE","NOTICE_START","NOTICE_END"))+block("Availability",pick("MODE")),"autosave notice announcement highlight mode maintenance delay");
+  const keys=readKeys(identity,beta);
+  const keyBlock=block("Keyboard shortcuts · This browser",keyControls(keys));
+  page(b,"general","General","panel","#737f93","",block("Saving & follow-up",pick("AUTOSAVE_SECONDS","HIGHLIGHT","SHEET_LABEL"))+keyBlock+block("Announcement",pick("NOTICE","NOTICE_START","NOTICE_END"))+block("Availability",pick("MODE")),"shortcut keyboard keys enter add new notice autosave announcement highlight mode maintenance delay");
   page(b,"calendar","Working calendar","date","#f45159","Selangor",fields.HOLIDAY_EXTRA!==undefined?
     block("Working week",info("Monday – Friday","Full day")+info("Saturday","Morning")+info("Public holidays",h.Calendar||"Not verified"))+
     block("Exceptions",pick("HOLIDAY_EXTRA","WORK_EXTRA"))+`<details class="ip-raw"><summary>View CSV</summary><div><pre id="ipCSV"></pre></div></details>`:"","holiday workday saturday");
@@ -170,7 +174,7 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
     const role=roles.find(r=>k.endsWith("_"+r)||k.includes("_"+r+"_"));
     return names[k] || (role?role.replaceAll("_"," ")+" · "+(k.includes("ACCESS_")?k.split("_").pop():k.includes("NAME_")?"Name":"Email"):k);
   };
-  const pretty=(k,v)=>k==="PRINT"?csv(v).map(i=>statuses[i]).join(", "):
+  const pretty=(k,v)=>k==="ADD_KEY"||k==="PANEL_KEY"?shortcutLabel(v):k==="PRINT"?csv(v).map(i=>statuses[i]).join(", "):
     k==="WEEKLY_DAY"?days[+v-1]||"—":v==="TRUE"?"On":v==="FALSE"?"Off":v||"—";
   function renderReview(patch){
     review.innerHTML=block("Before and after",Object.entries(patch).map(([k,v])=>
@@ -270,6 +274,7 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
       if(k==="OPTIONS_RED_FILTER")val=f.getAll("model").map((v,i)=>v.trim()+":"+f.getAll("cycle")[i]).join(",");
       if(val!==null)out[k]=val;
     }
+    for(const k of Object.keys(keyNames))out[k]=k==="ADD_ENTER"?(f.has(k)?"TRUE":"FALSE"):f.get(k);
     return out;
   };
   const baseline=values();
@@ -285,7 +290,10 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
     root.toggleAttribute("data-unsaved",dirty);
     status.textContent=locked?"Read only":dirty?`${n} unsaved change${n===1?"":"s"}`:"";
     status.classList.toggle("dirty",dirty);
-    if(save)save.disabled=!dirty;
+    const conflict=v.ADD_KEY && v.ADD_KEY===v.PANEL_KEY;
+    if(conflict)alert.textContent="Choose different shortcuts for Add New and IT Panel.";
+    if(save)save.disabled=!dirty||!!conflict;
+    $("restoreKeys").disabled=locked||(v.ADD_KEY==="N"&&!v.PANEL_KEY&&v.ADD_ENTER==="TRUE");
     const footer=root.querySelector("footer");
     const showBar=dirty||locked;
     if(showBar!==footer.hasAttribute("data-visible")){
@@ -311,6 +319,7 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
   $("close").onclick=dismiss;
   d.oncancel=ev=>{ev.preventDefault();if(current!=="root")backPage();else dismiss()};
   d.onclick=ev=>{if(ev.target===d)dismiss()};
+  $("restoreKeys").onclick=()=>{resetKeys(form);update()};
   form.oninput=update;
   form.onchange=ev=>{if(!ev.target.matches("input"))update()};
   form.onkeydown=ev=>{
@@ -331,20 +340,30 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
     const invalid=form.querySelector("input:invalid");
     if(invalid?.closest(".ip-person"))setExpanded(invalid.closest(".ip-person"),true);
     if(invalid){go(invalid.closest("[data-page]").dataset.page);invalid.reportValidity();return}
-    const patch=diff(),base=Object.fromEntries(Object.keys(patch).map(k=>[k,fields[k]]));
+    const changes=diff(),nextKeys={...keys},patch={};
+    let keysChanged=false;
+    for(const [k,v] of Object.entries(changes)){
+      if(Object.hasOwn(keyNames,k)){nextKeys[k]=v;keysChanged=true}
+      else patch[k]=v;
+    }
+    const base=Object.fromEntries(Object.keys(patch).map(k=>[k,fields[k]]));
     let written=false;
     try{
       if("PRINT" in fields && "AUTOSAVE_SECONDS" in fields)D.validateSettings({...fields,...patch});
       if(patch.OPTIONS_CYCLES&&!csv(patch.OPTIONS_CYCLES).every(n=>/^\d+$/.test(n)&&+n>0&&+n<=36500))throw Error("Enter cycles in days, separated by commas.");
       if(Object.entries(patch).some(([k,v])=>/^(SIM_ROLE_|ROLE_|TO_EMAIL|CC_EMAILS|WEEKLY_TO|TEST_RECIPIENT)/.test(k)&&csv(v).some(s=>!/^\S+@[^@\s]+\.[^@\s]+$/.test(s))))throw Error("Check the email addresses.");
       if(current!=="review"){
-        renderReview(patch);go("review");
+        renderReview(changes);go("review");
         // Prevent the second click of a double-click from committing unseen changes.
         save.disabled=true;
         setTimeout(()=>{if(alive()&&!busy)save.disabled=!dirty},350);
         return;
       }
       if(patch.MODE&&patch.MODE!=="Normal"&&!confirm("Switch to "+patch.MODE+"?"))return;
+      if(!Object.keys(patch).length){
+        saveKeys(identity,beta,nextKeys);
+        dirty=false;close();toast("Shortcuts saved on this browser");return;
+      }
       busy=true;sc.inert=true;save.disabled=true;status.textContent="Saving…";snapshot=null;
       await request("configure",{patch,base});
       written=true;
@@ -353,6 +372,10 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
         if(Object.keys(patch).some(k=>actual.fields[k]!==patch[k]))throw Error("Check the saved values.");
       }
       if(!alive())return;
+      if(keysChanged){
+        try{saveKeys(identity,beta,nextKeys)}
+        catch{dirty=false;close();toast("Settings saved · Browser blocked shortcut storage");await refresh();return}
+      }
       dirty=false;close();
       toast(sample?"Sample settings applied":"Settings saved");
       await refresh();

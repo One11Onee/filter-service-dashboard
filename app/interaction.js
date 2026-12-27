@@ -1,6 +1,6 @@
 import { $, esc } from "./store.js";
 import { CHEVRON_SVG, glyph } from "./icons.js";
-import { motion, reduced, disclosure, setExpanded } from "./motion.js";
+import { motion, reveal, reduced, disclosure, setExpanded } from "./motion.js";
 export {motion};
 disclosure($("tools"),true);
 // Only reposition groups visible near the viewport. Take all measurements before animating.
@@ -169,19 +169,13 @@ export function filters(f, p, refresh) {
           .join("") +
         "</div>";
       host.firstElementChild.onclick = () => {
-        const opening = !host.classList.contains("open");
+        const opening = host.firstElementChild.getAttribute("aria-expanded")!=="true";
         closeMenus();
         if (opening) {
           host.classList.add("open");
           host.firstElementChild.setAttribute("aria-expanded", "true");
-          motion(
-            host.lastElementChild,
-            [
-              { opacity: 0, transform: "translateY(-4px) scale(.98)" },
-              { opacity: 1, transform: "none" },
-            ],
-            170,
-          );
+          host.lastElementChild.inert=false;
+          reveal(host.lastElementChild,true,"menu");
         }
       };
     }
@@ -217,14 +211,16 @@ export function filters(f, p, refresh) {
               : "None";
       f.approval = false;
       f.selected.clear();
-      refresh();
+      refresh(host.firstElementChild);
     };
   }
 }
 function closeMenus() {
   document.querySelectorAll(".multi-select.open").forEach((el) => {
-    el.classList.remove("open");
+    if(el.lastElementChild.inert)return;
+    el.lastElementChild.inert=true;
     el.firstElementChild.setAttribute("aria-expanded", "false");
+    reveal(el.lastElementChild,false,"menu",()=>el.classList.remove("open"));
   });
 }
 document.addEventListener("click", (e) => {

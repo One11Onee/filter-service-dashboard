@@ -1,6 +1,13 @@
-# Phase 2 · v2.0.0-beta.19 验收清单
+# Phase 2 · v2.0.0-beta.20 验收清单
 
 [IT Beta](https://itsaso.sqrtone.com/beta/) 仅限已验证的 IT 本人。员工继续使用 V1 和原有邮件。只在 TEST 用 QA 记录写入，RED 和 GREEN 保持只读。请勿把客户、邮箱、密钥或内部地址放入公开反馈。
+
+## Beta.20 · 快捷键与交互
+
+- IT Panel → General → Keyboard shortcuts。新增客户与 IT Panel 可选 Shift+A 至 Shift+Z 或 Off，Enter 新增可单独关闭。默认 Shift+N、Enter 新增，IT Panel 快捷键关闭。Ctrl+P 保留。
+- 通过 Review changes 查看差异，支持 Restore defaults。仅改快捷键时按浏览器、账号及环境保存，不提交 IT_Config，不新增 GAS 请求。换设备或清理站点数据后恢复默认。
+- 本地已测快捷键冲突、输入保护、恢复默认、KPI 和筛选动效、快速切换与立即全部收起。模拟 426 组客户，连续八次从搜索结果重置到全表。点击至第二次动画帧的中位数由 Beta.19 的 772 ms 降至 Beta.20 的 81 ms。大幅扩展时先渲染前 24 组，后续行在首屏后插入。这个指标不含完整排版及 Google 请求。
+- 线上部署与真实 TEST 待核对。V1 和现有邮件继续运行。
 
 ## Beta.18 · 按原计划复核
 
@@ -96,7 +103,7 @@
 ## M6 · 上线前
 
 - [ ] 核对 Cloudflare 部署、版本、未登录和非 IT 拒绝、正式首页、V1 邮件与触发器。确认没有未保存的更改或重试队列。
-- [ ] Beta.19 前端回退只用新提交恢复 main 的 2744ba7b798f58e68339bdf447a6708efc27ce10 中 functions/beta/[[path]].js。对应源码 8eda8f2a2911251e34b10d87660270365002c557。不重置 main，不删除缓存。表格和脚本单独回退。
+- [ ] Beta.20 前端回退只用新提交恢复 main 的 e77f41c274adcc416ff0cdcbf66e7d552d881169 中 functions/beta/[[path]].js。对应源码 c87a92d8157a60a75f2f94ab12149c4f878c9753。不重置 main，不删除缓存。表格和脚本单独回退。
 - [ ] RED 同名分组与备注逐项复核，GREEN 同名记录保持独立。准备包含归档的编号对照、备份和恢复演练。正式迁移和员工邮件切换须另行批准。
 - [ ] IT 验收、微调、复测后另行决定 RC1。未批准时继续 V1。
 
