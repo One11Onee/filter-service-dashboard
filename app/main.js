@@ -289,7 +289,7 @@ function show() {
   $("service").value = service;
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
-  $("user").title = "v2.0.0-beta.18";
+  $("user").title = "v2.0.0-beta.19";
   notice();
   redraw();
 }
@@ -822,10 +822,12 @@ function handlers() {
   // The online listener above retries transient failures only. A conflict needs review.
   window.onkeydown = (e) => {
     if(e.defaultPrevented||e.isComposing)return;
-    if(e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey&&e.key.toLowerCase()==="n"){
+    if(e.shiftKey&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&e.key.toLowerCase()==="n"){
+      if($("modal").open || e.target.isContentEditable ||
+         e.target.closest?.('input,textarea,select,[role="textbox"],[role="combobox"]'))return;
       if(!p?.canEdit||$("workspace").hidden||$("add").hidden)return;
       e.preventDefault();
-      if(!e.repeat&&!$("modal").open)$("add").click();
+      if(!e.repeat)$("add").click();
       return;
     }
     if (
