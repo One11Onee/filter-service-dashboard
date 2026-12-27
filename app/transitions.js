@@ -1,6 +1,6 @@
 let anchor, returnGhost, fly;
 const quiet = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const paths = {
+export const paths = {
   health: "M3 12h4l3-8 4 16 3-8h4",
   usage: "M5 19v-6m7 6V5m7 14V9",
   users:
@@ -28,7 +28,7 @@ const paths = {
   notify: "M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 2 4 0",
 };
 function decorate(el) {
-  if (el.querySelector("svg")) return;
+  if (el.closest(".ip") || el.querySelector("svg")) return;
   if (el.matches("#tools summary")) {
     el.textContent = "";
     el.dataset.symbol = "more";

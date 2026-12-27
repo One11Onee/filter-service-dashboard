@@ -6,7 +6,7 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||"C:/Program Files/Google/Chrome/Application/chrome.exe",headless:true});
  try {
   const p=await browser.newPage({viewport:{width:1366,height:768}});
-  p.setDefaultTimeout(6000);
+  p.setDefaultTimeout(13000);
   let offline=false;
   const errors=[],requests=[];
   p.on("pageerror",e=>errors.push(e.message));
@@ -20,7 +20,12 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
     assert.equal(sheet,"TEST");
     if(offline && action==="save")return route.abort();
     const result=run(action,body);
-    if(result.error) console.log("mock rejected",action,result.error);
+    if(process.env.SHOTS && action==="settings"){
+      delete result.health["Calendar 2026"];
+      delete result.health["Calendar 2027"];
+      Object.assign(result.health,{"Customers / Filters":"1281 records · 0 numbering issues",Audit:"8 Phase 2 events",Calendar:"Selangor 2026 · 18 dates",Graph:"Configured · Verify acceptance",Email:"2026-12-27T09:33:39Z · sample_weekly accepted by Graph"});
+    }
+    if(result.error)return route.fulfill({status:409,json:result});
     const profile=action==="session"?result:result.profile;
     if(profile)Object.assign(profile,{beta:true,service:"TEST",sheets:["TEST","RED","GREEN"]});
     return route.fulfill({json:result});
@@ -29,16 +34,97 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   const notify=p.locator("#recordsTable [data-act=notify]").first();
   await open();
   await notify.waitFor();
-  assert.deepEqual(requests,["read"]);
-  await p.click("#panel"); await p.getByText("General",{exact:true}).click();
+  await p.waitForFunction(()=>document.querySelector("#panel")&&!document.querySelector("#panel").hidden);
+  await p.waitForTimeout(950);
+  assert.deepEqual(requests,["read","settings"]);
+  await p.click("#panel");
+  await p.locator("[data-open=mail]").waitFor();
+  assert.equal(requests.filter(x=>x==="settings").length,1);
+
+  const snap=async name=>{
+    if(!process.env.SHOTS)return;
+    await p.waitForTimeout(410);
+    await p.locator("#modal").screenshot({path:".test-build/"+name+".png"});
+  };
+  await p.emulateMedia({colorScheme:"dark"});
+  await snap("overview");
+  await p.click("[data-open=health]");
+  await snap("health");
+  await p.click("#ipBack");
+  await p.click("[data-open=mail]");
+  assert.equal(await p.locator(".ip-send:visible").count(),2);
+  await snap("delivery");
+  if(process.env.SHOTS)assert.match(await p.locator("[data-page=mail]").innerText(),/17:33 MYT/);
+  await p.click("#ipBack");
+  await p.click("[name=DAILY_DISABLED]");
+  await p.click("[data-open=weekly]");
+  await p.click("[name=WEEKLY_ENABLED]");
+  await p.getByText("Thu",{exact:true}).click();
+  await snap("weekly");
+  await p.click("#ipBack");
+  await p.click("[data-open=calendar]");
+  const date=p.locator("[data-calendar=HOLIDAY_EXTRA]");
+  await date.locator("[type=date]").fill("2027-02-19");
+  await date.locator("[data-adddate]").click();
+  assert.ok((await date.innerText()).includes("2027-02-19"));
+  await snap("dates");
+  await p.click("#ipBack");
+  await p.click("[data-open=print]");
+  await p.click("[name=print2]");
+  await snap("print-options");
+  assert.ok(await p.locator(".ip-print i").first().evaluate(el=>el.offsetHeight===el.offsetWidth));
+  await p.click("#ipBack");
+  assert.equal(await p.locator("#hint-print").innerText(),"3 selected");
+  await p.emulateMedia({colorScheme:"light"});
+  await p.setViewportSize({width:390,height:844});
+  await p.locator(".ip-scroll").evaluate(x=>x.scrollTop=0);
+  await snap("compact");
+  for(const id of ["people","usage","filters","health","audit","about"]){
+    await p.click("[data-open="+id+"]");
+    await p.waitForTimeout(330);
+    assert.ok(await p.locator(".ip-scroll").evaluate(x=>x.scrollWidth<=x.clientWidth+1),id);
+    await p.click("#ipBack");
+  }
+  await p.setViewportSize({width:1366,height:768});
+  await p.keyboard.press("Control+p");
+  assert.equal(await p.locator("#ip[data-unsaved]").count(),1);
+  await p.fill("#ipSearch","notice");
+  assert.equal(await p.locator(".ip-row:visible").count(),1);
+  await p.click("[data-open=general]");
+  await p.fill('[name=AUTOSAVE_SECONDS]',"61");
+  await p.click('dialog [type=submit]');
+  assert.equal(requests.includes("configure"),false);
+
   await p.fill('[name=AUTOSAVE_SECONDS]',"1");
   await p.fill('[name=NOTICE]',"QA only");
+  await snap("general");
   p.on("dialog", d=>d.accept());
   await p.click("dialog [type=submit]");
   await p.locator("#notice").getByText("Got it").click();
   await p.reload();await notify.waitFor();
   assert.equal(await p.locator("#notice").isVisible(),false);
   assert.equal(run("settings").fields.AUTOSAVE_SECONDS,"1");
+  const saved=run("settings").fields;
+  assert.equal(saved.PRINT,"0,1,2");
+  assert.equal(saved.WEEKLY_DAY,"4");
+  assert.equal(saved.DAILY_DISABLED,"TRUE");
+  assert.equal(saved.HOLIDAY_EXTRA,"2027-02-19");
+  assert.ok(!requests.includes("report"));
+  const trash=p.locator("#grid [data-act=archive]").first();
+  const count=await p.locator("#grid [data-act=archive]").count();
+  await trash.click();
+  assert.equal(await p.locator('[name=reason]').getAttribute("required"),null);
+  await p.click("#cancel");
+  assert.equal(await p.locator("#grid [data-act=archive]").count(),count);
+  await trash.click();
+  await p.click("#modal [type=submit]");
+  await p.locator(".action-feedback").first().waitFor({state:"attached",timeout:1500});
+  assert.equal(await p.locator("#grid [data-act=archive]").count(),count-1);
+  await p.click("#island button");
+  await trash.waitFor();
+  assert.equal(await p.locator("#grid [data-act=archive]").count(),count);
+  await p.click("#grid [data-act=confirm]");
+  await p.click("#island button");
   await notify.click();
   await p.locator("#island button").click();
   assert.equal(data._Audit_Log.length,2);
@@ -65,6 +151,11 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   await p.getByText("Updated successfully").waitFor();
   assert.equal(data._Audit_Log.length,6);
   assert.equal(run("audit").events[0].source,"Email");
+  await p.reload();
+  await p.getByText(/no longer available/).waitFor();
+  assert.equal(await p.locator("#welcome a").getAttribute("href"),"/beta/");
+  assert.equal(data._Audit_Log.length,6);
+  assert.equal(requests.filter(x=>x==="mailCommit").length,1);
   console.log("Isolated mounted UI passed",requests.join(","),calls(),"mock writes");
   for(let i=10;i<=149;i++){
     data.Customers.push([i,"Community Management "+i,"Fictional note for print checks"]);

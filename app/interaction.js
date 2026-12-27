@@ -248,3 +248,64 @@ document.addEventListener("keydown", (e) => {
     e.target.click();
   }
 });
+
+// Capture before optimistic paint. Feedback signifies queued work, not a server receipt.
+export function rowFeedback(ops) {
+  if (reduced.matches || !ops.length) return;
+  const type = ops[0].type;
+  if (!["notify","confirm","archive","restore","request","snooze"].includes(type)) return;
+  const ids = new Set(ops.map(x => String(x.id)));
+  const grid = $("grid"), view = grid.getBoundingClientRect();
+  const targets = [], moving = [];
+  const rowFor = id => grid.querySelector('tr[data-id="'+CSS.escape(id)+'"]:not(.group-parent-row)');
+  const collect = row => {
+    if (!row || targets.length >= 16) return;
+    const rect = row.getBoundingClientRect();
+    if (rect.bottom <= view.top || rect.top >= view.bottom || !rect.height) return;
+    const btn = row.querySelector('[data-act="'+type+'"]');
+    targets.push({id:row.dataset.id, btn, box:btn?.getBoundingClientRect()});
+    if (type === "archive") {
+      let next = row;
+      while (moving.length < 32) {
+        next = next.nextElementSibling || next.parentElement.nextElementSibling?.firstElementChild;
+        if (!next || next.tagName !== "TR") break;
+        const top = next.getBoundingClientRect().top;
+        if (top > view.bottom + rect.height*2) break;
+        if (next.offsetHeight) moving.push({next, top});
+      }
+    }
+  };
+  if (ids.size === 1) collect(rowFor(ops[0].id));
+  else for (const row of grid.querySelectorAll("tr[data-id]:not(.group-parent-row)")) {
+    if (ids.has(row.dataset.id)) collect(row);
+  }
+  const scroll = grid.scrollTop;
+  return () => {
+    if (grid.scrollTop !== scroll || reduced.matches) return;
+    for (const {next,top} of moving) {
+      const node = next.isConnected ? next : next.dataset.id && rowFor(next.dataset.id);
+      if (!node || !node.offsetHeight) continue;
+      const dy = top - node.getBoundingClientRect().top;
+      if (dy > 1 && dy < 300)
+        motion(node,[{transform:"translateY("+dy+"px)"},{transform:"none"}],280);
+    }
+    for (const {id,btn,box} of targets) {
+      const row = rowFor(id);
+      const color = type==="archive" ? "#ff453a" : type==="confirm" ? "#30d158" : "#0a84ff";
+      if (row) motion(row,[{boxShadow:"inset 4px 0 "+color+",inset 0 0 0 160px "+color+"25"},{boxShadow:"inset 0 0 transparent"}],560);
+      if (!btn || !box.width || box.left < view.left || box.right > view.right) continue;
+      const badge = document.createElement("span");
+      badge.inert = true;
+      badge.setAttribute("aria-hidden","true");
+      badge.className = "action-feedback";
+      Object.assign(badge.style,{left:box.left+"px",top:box.top+"px",width:box.width+"px",height:box.height+"px",background:color});
+      badge.append(btn.querySelector("svg")?.cloneNode(true) || document.createTextNode("✓"));
+      document.body.append(badge);
+      const a = motion(badge, type==="archive" ?
+        [{transform:"scale(1)"},{transform:"translateY(-5px) rotate(-12deg) scale(1.12)",offset:.45},{transform:"translateY(8px) scale(.25)",opacity:0}] :
+        [{transform:"scale(.78)"},{transform:"scale(1.19) rotate(-7deg)",offset:.34},{transform:"scale(1)",offset:.72,opacity:1},{opacity:0}],390);
+      if (a) a.onfinish = a.oncancel = () => badge.remove();
+      else badge.remove();
+    }
+  };
+}

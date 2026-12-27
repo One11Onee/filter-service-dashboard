@@ -1,5 +1,5 @@
 import { esc as e, $, localDay } from "./store.js";
-import { dialog, input, options, table, toast, check } from "./ui.js";
+import { dialog, input, table, toast } from "./ui.js";
 import { daily, weekly } from "./mail-preview.js";
 import D from "./domain.js";
 const names = {
@@ -18,7 +18,7 @@ const names = {
   ENABLE_MS_GRAPH: "Use Microsoft Graph first",
   WEEKLY_ENABLED: "Send weekly report",
   WEEKLY_TO: "Weekly recipients (defaults to Boss)",
-  WEEKLY_DAY: "Weekly day (1 Mon – 6 Sat)",
+  WEEKLY_DAY: "Report day",
   DAILY_DISABLED: "Pause daily emails",
   HOLIDAY_EXTRA: "Additional days off",
   WORK_EXTRA: "Additional workdays",
@@ -26,217 +26,278 @@ const names = {
   OPTIONS_RED_FILTER: "Filter models and cycles",
   OPTIONS_GREEN_PLAN: "Green plans",
 };
-function field(k, v) {
-  const label =
-    names[k] ||
-    k.replace(/^SIM_/,"")
-      .replace("NAME_", "Display name · ")
-      .replace("ROLE_", "Email · ")
-      .replace("ACCESS_", "Access · ")
-      .replaceAll("_", " ");
-  const opts =
-    k === "MODE"
-      ? ["Normal", "Read Only", "Maintenance"]
-      : /^(SIM_)?ACCESS_/.test(k)
-        ? ["None", "View", "Edit"]
-        : [
-              "MAIL_TEST",
-              "ENABLE_MS_GRAPH",
-              "WEEKLY_ENABLED",
-              "DAILY_DISABLED",
-            ].includes(k)
-          ? ["TRUE", "FALSE"]
-          : null;
-  if (opts)
-    return (
-      "<label>" +
-      e(label) +
-      '<select name="' +
-      k +
-      '">' +
-      options(opts, v) +
-      "</select></label>"
-    );
-  if (k === "PRINT")
-    return D.statuses
-      .map((s, i) => check("print" + i, s, v.split(",").includes(String(i))))
-      .join("");
-  if (k === "OPTIONS_RED_FILTER")
-    return '<fieldset><legend>Filter models</legend><div id="modelsEdit"></div><button type="button" id="newModel">＋ Filter</button></fieldset>';
-  return input(
-    k,
-    label,
-    v,
-    k.startsWith("NOTICE_")
-      ? "date"
-      : k === "HIGHLIGHT" || k === "WEEKLY_DAY"
-        ? "number"
-        : "text",
-    k === "WEEKLY_DAY" ? "min=1 max=6 required" : k === "HIGHLIGHT" ? "min=0 max=36500 required" : "",
-  );
+import { paths, closeAnimated } from "./transitions.js";
+
+let snapshot,pending,generation=0;
+function clearSettings(){generation++;snapshot=pending=null}
+function warmSettings(request){
+  if(pending)return pending;
+  if(snapshot && Date.now()-snapshot.at<60000)return Promise.resolve(snapshot.data);
+  const gen=generation;
+  pending=Promise.resolve().then(()=>request("settings")).then(data=>{
+    if(gen!==generation)throw Error("Session changed");
+    if(!data?.fields||!data.health)throw Error("Settings unavailable");
+    snapshot={at:Date.now(),data};
+    return data;
+  }).finally(()=>{if(gen===generation)pending=null});
+  return pending;
 }
-export async function panel(request, refresh, code, beta = false, sessionHealth = {}) {
-  const locked = code === "TEST" && !beta,
-    sampleMode = code === "Sample";
-  dialog("IT Panel", "<p id=loadingPanel role=status>Loading settings...</p>");
-  const pending = $("loadingPanel");
-  let result;
-  try {
-    result = await request("settings");
-  } catch (err) {
-    pending.textContent = "Settings unavailable. " + err.message;
+const csv=v=>String(v||"").split(",").map(x=>x.trim()).filter(Boolean);
+const num=v=>v==null?"—":Number(v).toLocaleString("en-US");
+const myt=v=>String(v??"").replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g,x=>
+  new Date(x).toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"Asia/Kuala_Lumpur"})+" MYT");
+const ic=k=>`<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"><path d="${paths[k]}"/></svg>`;
+const btn=(a,label,c="")=>`<button type="button" class="${c}" ${a}>${label}</button>`;
+const info=(label,val)=>`<div class="ip-line"><span>${e(label)}</span><strong>${e(val)}</strong></div>`;
+const block=(title,body)=>body?`<section class="ip-block"><h4>${e(title)}</h4><div class="ip-list">${body}</div></section>`:"";
+const note=t=>`<p class="ip-note">${e(t)}</p>`;
+const statuses=["Replacement required","Pending notification","Normal","Archived"];
+const days=["Mon","Tue","Wed","Thu","Fri","Sat"];
+function control(k,v){
+  const bare=k.replace(/^SIM_/,"");
+  const label=names[k]||(/^NAME/.test(bare)?"Display name":/^ROLE/.test(bare)?"Email":bare.split("_").pop());
+  if(["WEEKLY_ENABLED","DAILY_DISABLED","ENABLE_MS_GRAPH","MAIL_TEST"].includes(k))
+    return `<label class="ip-line"><span>${e(label)}</span><input type="checkbox" role="switch" name="${k}" ${v==="TRUE"?"checked":""}></label>`;
+  if(k==="PRINT")return statuses.map((s,i)=>`<label class="ip-line ip-print"><i style="background:${["#fa5353","#ffa31a","#28bf70","#8794ab"][i]}"></i>${s}<input type="checkbox" name="print${i}" ${csv(v).includes(String(i))?"checked":""}></label>`).join("");
+  if(k==="MODE"||bare.startsWith("ACCESS_")||k==="WEEKLY_DAY"){
+    const vals=k==="MODE"?["Normal","Read Only","Maintenance"]:k==="WEEKLY_DAY"?days:["None","View","Edit"];
+    return `<div class="ip-field">${e(label)}<div role="group" aria-label="${e(label)}" class="ip-seg">${vals.map((text,i)=>{
+      const key=k==="WEEKLY_DAY"?String(i+1):text;
+      return `<label><input type="radio" name="${k}" value="${key}" ${key===v?"checked":""}><span>${text}</span></label>`;
+    }).join("")}</div></div>`;
+  }
+  if(["HOLIDAY_EXTRA","WORK_EXTRA"].includes(k))
+    return `<div class="ip-field" data-calendar="${k}"><b>${label}</b><input type="hidden" name="${k}" value="${e(v)}"><div class="ip-chips"></div><div class="ip-add"><input type="date" aria-label="${label} date">${btn('data-adddate=""',ic("add")+"Add")}</div></div>`;
+  if(k==="OPTIONS_RED_FILTER")return `<div class="ip-field"><div id="modelsEdit"></div>${btn('id="newModel"',ic("add")+"Add filter")}</div>`;
+  const max=k==="HIGHLIGHT"?36500:k==="AUTOSAVE_SECONDS"?60:0;
+  return `<div class="ip-field">${input(k,label,v,max?"number":k.startsWith("NOTICE_")?"date":"text",max?`required min="${max===60?1:0}" max="${max}"`:"")}</div>`;
+}
+export {clearSettings,warmSettings};
+export async function panel(request,refresh,code,beta=false,sessionHealth={},identity=""){
+
+  const sample=code==="Sample", locked=code==="TEST"&&!beta;
+  if(beta && code!=="TEST")return;
+  const d=$("modal");
+  dialog("IT Panel",`<div id="ip" class="ip"><div class="ip-skeleton" role="status" aria-label="Syncing settings"><i></i><i></i><i></i></div></div>`);
+  const root=$("ip"),form=root.closest("form"),gen=generation;
+  const alive=()=>d.open && root.isConnected && gen===generation;
+  const close=()=>closeAnimated(d);
+  const title=form.querySelector("h3");
+  const heading=ic("panel")+` IT Panel <small>${e(code)}</small>`;
+  title.innerHTML=heading;
+  let data;
+  try{ data=await warmSettings(request); }
+  catch(err){
+    if(!alive())return;
+    root.innerHTML=note(err.message)+btn('id="ipRetry"',"Retry");
+    $("ipRetry").onclick=()=>panel(request,refresh,code,beta,sessionHealth,identity);
     return;
   }
-  if (!pending.isConnected || !$("modal").open) return;
-  const { fields, health, issues = [], events = [], invalidRows = [] } = result;
-  const groups = {
-    General: /^AUTOSAVE_SECONDS|^MODE|^NOTICE|^HIGHLIGHT|^SHEET_LABEL/,
-    "Users & permissions": /^(SIM_)?(ROLE_|NAME_|ACCESS_)/,
-    "Filter options": /^OPTIONS/,
-    "Working calendar": /^WORK|^HOLIDAY/,
-    "Notifications & email": /EMAIL|GRAPH|^DAILY|TEST/,
-    "Weekly report": /^WEEKLY/,
-    "Print defaults": /^PRINT/,
+  if(!alive())return;
+  const {fields,health,issues=[],events=[],invalidRows=[]}=data;
+  const h={...health,...sessionHealth};
+  const metric=(k,re)=>String(h[k]||"").match(re)?.[1];
+  const mode=fields.MODE||"Normal";
+  const warning=Object.entries(h).find(([,x])=>/^(Check |Failed|No verified|Unavailable|Missing TEST)|Check delivery/.test(x));
+  const attention=!!(issues.length||invalidRows.length||warning);
+  const headline=issues.length||invalidRows.length?"Check filter records":warning?"Review "+warning[0].toLowerCase():mode!=="Normal"?mode:sample?"Sample data":"Service health";
+  const sections=[],groups=new Map();
+  function page(group,key,label,symbol,color,summary,body,terms=""){
+    if(!body)return;
+    if(!groups.has(group))groups.set(group,[]);
+    groups.get(group).push(btn(`data-open="${key}" data-terms="${e([label,terms].join(" ").toLowerCase())}"`,
+      `<i style="background:${color}">${ic(symbol)}</i><span>${label}</span><small id="hint-${key}">${e(summary)}</small>${ic("back")}`,"ip-row"));
+    sections.push(`<div data-page="${key}" data-title="${e(label)}" hidden>${body}</div>`);
+  }
+  const pick=(...keys)=>keys.filter(k=>k in fields).map(k=>control(k,fields[k])).join("");
+  const a="Notifications & automation",b="Workspace & operations",c="System & diagnostics";
+  const address=beta?identity:sample?"Not connected":fields.TO_EMAIL;
+  const canSend=!locked&&!sample&&(!beta||data.testDelivery)&&mode==="Normal";
+  const mailInfo=info("Mode",beta?(data.testDelivery?"Manual · IT only":"Disabled"):sample?"Preview only":"Configured service")+
+    info("Recipient",address||"Not set")+(beta?info("Route","Microsoft Graph → Google")+info("Graph",String(h.Graph||"Not connected").split(" · ")[0])+info("Last result",myt(h.Email)):"");
+  const send=(id,type)=>canSend?btn(`id="${id}"`,ic("mail")+`Send ${beta?"TEST":"test"} ${type}`,"ip-send"):"";
+  const preview=(label,html,id,kind)=>block(label,`<details><summary>Preview sample</summary><iframe sandbox loading="lazy" title="${label}" class="mail-preview" srcdoc="${e(html)}"></iframe></details>`+send(id,kind));
+  page(a,"mail","Email Settings","mail","#167aff",beta?"IT only":sample?"Sample":"Delivery",
+    block("Delivery",mailInfo+pick("TO_EMAIL","CC_EMAILS","ENABLE_MS_GRAPH","TEST_RECIPIENT","MAIL_TEST"))+
+    (beta?note("Manual sends use TEST records. Daily links open the protected dashboard."):"")+
+    preview("Daily reminder",daily,"sample","daily")+preview("Weekly report",weekly,"week","weekly"),"graph recipients send preview inbox");
+  page(a,"weekly","Weekly report","usage","#8254ec","",block("Schedule",pick("WEEKLY_ENABLED","WEEKLY_DAY","WEEKLY_TO")),"schedule boss");
+  page(b,"general","General","panel","#737f93","",block("Saving & follow-up",pick("AUTOSAVE_SECONDS","HIGHLIGHT","SHEET_LABEL"))+block("Announcement",pick("NOTICE","NOTICE_START","NOTICE_END"))+block("Availability",pick("MODE")),"autosave notice announcement highlight mode maintenance delay");
+  page(b,"calendar","Working calendar","date","#f45159","Selangor",fields.HOLIDAY_EXTRA!==undefined?
+    block("Working week",info("Monday – Friday","Full day")+info("Saturday","Morning")+info("Public holidays",h.Calendar||"Not verified"))+
+    block("Exceptions",pick("HOLIDAY_EXTRA","WORK_EXTRA"))+`<details class="ip-raw"><summary>View CSV</summary><pre id="ipCSV"></pre></details>`:"","holiday workday saturday");
+  page(b,"print","Print defaults","print","#008f83","",block("Include in printouts",pick("PRINT")),"pending replacement archived");
+  page(b,"filters","Filter options","filter","#f18b18","",block("Cycles",pick("OPTIONS_CYCLES","OPTIONS_GREEN_PLAN"))+block("Models & days",pick("OPTIONS_RED_FILTER")),"models cycles");
+  const roles=["IT","ADMIN_A","ADMIN_H","ADMIN_L","BOSS"];
+  const people=roles.map(role=>block(role.replaceAll("_"," "),Object.keys(fields).filter(k=>/^(SIM_)?(NAME_|ROLE_|ACCESS_)/.test(k)&&k.includes("_"+role)).map(k=>pick(k)).join(""))).join("");
+  page(b,"people","Users & permissions","users","#3679e5",beta?"Simulation":"",people?(beta?note("TEST roles do not change Cloudflare Access."):"")+people:"","admin access roles name");
+  page(c,"usage","Usage","usage","#6159d8","",`<div class="ip-field"><label>Period<select id="period">${[7,30,90].map(n=>`<option value="${n}" ${n===30?"selected":""}>Last ${n} days</option>`).join("")}</select></label></div><div id="usage"></div>`,"activity statistics");
+  page(c,"audit","Recent audit","history","#16a36c",num(events.length),events.length?table(["Time (MY)","Filter ID","Action","By","Source"],events.slice(-20).reverse().map(x=>[myt(x.time),x.id,x.type,x.actor,x.source])):note("No recorded events."),"log changes");
+  page(c,"about","Data & version","archive","#74829a","v"+document.querySelector('meta[name=version]').content.split("-").pop(),
+    block("System",info("Environment",code)+info("Dashboard",document.querySelector('meta[name=version]').content))+
+    (beta||sample?block("Offline workflow",info("Customers","Edit name and remark once.")+info("Filters","Keep IDs intact when updating dates or cycles.")+info("Reconnect","Finish pending saves, sync, then check values.")):""),"backup sheets developer");
+  const healthPage=block("Services",Object.entries(h).map(([key,value])=>info(key,myt(value))).join(""))+
+    (invalidRows.length?note("Check row numbers "+invalidRows.join(", ")):"")+(issues.length?note("Check filters "+issues.join(", ")):"");
+  const metrics=[[metric("Customers / Filters",/^(\d+)/)??metric("Sheet 1",/^(\d+)/),"Filters"],[metric("Audit",/^(\d+)/)??events.length,"Audit events"],[metric("Calendar",/(\d+) dates/),"Holidays"]];
+  const hero=btn('data-open="health"',`<span class="ip-top"><i class="ip-pulse" data-warn="${!!attention||mode!=="Normal"}">${ic("health")}</i><span><b>${e(headline)}</b><small>${e((h["Last sync"]||"").replace(/^OK · /,"Synced ").split(" MYT")[0]||"View diagnostics")}</small></span>${ic("back")}</span><span class="ip-stats">${metrics.map(([n,k])=>`<span><b>${num(n)}</b>${k}</span>`).join("")}</span>`,"ip-hero");
+  const home=hero+`<input id="ipSearch" type="search" placeholder="Search settings" aria-label="Search settings">`+
+    [...groups].map(([group,items])=>block(group,items.join("")+(group===a?pick("DAILY_DISABLED"):""))+(group===a&&beta?note("Schedules are saved in TEST. Automatic delivery is off."):"")).join("")+
+    '<p id="ipEmpty" hidden>No matching settings</p>';
+  root.innerHTML=`<div class="ip-scroll"><div data-page="root">${home}</div><div data-page="health" data-title="Service health" hidden>${healthPage}</div>${sections.join("")}</div><footer><span role="status" id="ipStatus"></span>${locked?"":'<button type="submit" class="primary" disabled>'+ic("done")+(sample?"Apply to Sample":"Save settings")+"</button>"}</footer>`;
+
+  const sc=root.querySelector(".ip-scroll"),save=form.querySelector("[type=submit]"),alert=form.querySelector('[role=alert]');
+  root.insertBefore(alert,root.lastElementChild);
+  const status=$("ipStatus");
+  title.insertAdjacentHTML("beforebegin",btn('id="ipBack" aria-label="Back" hidden',ic("back")));
+  title.insertAdjacentHTML("afterend",btn('id="ipTheme" aria-label="Switch theme"',ic("clock")));
+  const theme=()=>{$("ipTheme").innerHTML=`<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18z"/></svg>${e($("themeText").textContent)}`};
+  theme();
+  $("ipTheme").onclick=()=>{$("theme").onclick();theme()};
+  let current="root",pos=0,last,busy=false,dirty=false;
+  const go=(key,trigger)=>{
+    if(current===key)return;
+    const back=key==="root";
+    if(current==="root"){pos=sc.scrollTop;last=trigger}
+    current=key;
+    for(const el of sc.querySelectorAll("[data-page]"))el.hidden=el.dataset.page!==key;
+    const page=sc.querySelector(`[data-page="${key}"]`);
+    title.innerHTML=back?heading:e(page.dataset.title);
+    $("ipBack").hidden=back;
+    sc.scrollTop=back?pos:0;
+    if(!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      page.animate([{opacity:.3,transform:`translateX(${back?-22:36}%)`},{opacity:1,transform:"none"}],{duration:285,easing:"cubic-bezier(.2,.8,.2,1)"});
+    (back?last:$("ipBack"))?.focus({preventScroll:true});
   };
-  const symbols = {
-    General: "panel",
-    "Users & permissions": "users",
-    "Filter options": "filter",
-    "Working calendar": "date",
-    "Notifications & email": "mail",
-    "Weekly report": "usage",
-    "Print defaults": "print",
+  $("ipBack").onclick=()=>go("root");
+  let start;
+  sc.addEventListener("touchstart",ev=>{const t=ev.touches[0];start=t.clientX-sc.getBoundingClientRect().left<32?[t.clientX,t.clientY]:null},{passive:true});
+  sc.addEventListener("touchend",ev=>{const t=ev.changedTouches[0];if(start&&t.clientX-start[0]>65&&Math.abs(t.clientY-start[1])<36)go("root");start=null},{passive:true});
+  for(const el of sc.querySelectorAll("[data-open]"))el.onclick=()=>go(el.dataset.open,el);
+  $("ipSearch").oninput=ev=>{
+    const q=ev.target.value.toLowerCase().trim();
+    const home=sc.firstElementChild;
+    for(const row of home.querySelectorAll(".ip-row,.ip-line"))row.hidden=!((row.dataset.terms||row.textContent).toLowerCase().includes(q));
+    for(const section of home.querySelectorAll("section"))section.hidden=!section.querySelector(".ip-list > :not([hidden])");
+    home.querySelector(".ip-hero").hidden=!!q&&!"health service diagnostics sync".includes(q);
+    home.querySelectorAll(".ip-note").forEach(el=>el.hidden=!!q);
+    $("ipEmpty").hidden=!!home.querySelector("section:not([hidden]),.ip-hero:not([hidden])");
   };
-  const sections = Object.entries(groups)
-    .map(([name, pattern]) => {
-      const entries = Object.entries(fields).filter(([key]) =>
-        pattern.test(key),
-      );
-      return entries.length
-        ? '<details class="pref"><summary data-symbol="' +
-            symbols[name] +
-            '">' +
-            name +
-            "</summary>" +
-            (name === "Users & permissions" && beta ? "<p>TEST policy preview only. Access stays locked to the signed-in IT account.</p>" : "") +
-            (name === "Weekly report" && beta ? "<p>Schedule settings are saved in TEST only. Automatic delivery stays off.</p>" : "") +
-            (name === "Working calendar" ? "<p>Selangor · Mon–Fri and Saturday morning. Separate dates with commas (YYYY-MM-DD). A workday override takes priority over a public holiday.</p>" : "") +
-            (name === "General" ? "<p>Highlighting is optional. It never sends a follow-up.</p>" : "") +
-            entries.map(([k, v]) => field(k, v)).join("") +
-            "</details>"
-        : "";
-    })
-    .join("");
-  dialog(
-    "IT Panel · " + code,
-    (locked
-      ? "<p>Read only. Settings and email are disabled.</p>"
-      : sampleMode
-        ? "<p>Sample settings apply in this tab until reload. No email will be sent.</p>"
-        : beta ? (result.testDelivery ? "<p>TEST only · Manual delivery to the IT inbox only.</p>" : "<p>TEST settings only. Email disabled.</p>") : "<p>Global settings are under RED. Separate multiple addresses or dates with commas. Dates use YYYY-MM-DD.</p>") +
-      (invalidRows.length
-        ? "<p>Check customer No. and Filter ID in rows " +
-          e(invalidRows.join(", ")) +
-          "</p>"
-        : "") +
-      "<details class=pref open><summary data-symbol=health>Service health</summary>" +
-      table(["Service", "Last result"], Object.entries(sampleMode ? health : { ...health, ...sessionHealth }).map(([label, value]) =>
-        [beta && code === "TEST" && label === "Sheet 1" ? "Customers / Filters" : label, value])) +
-      "<p>Check filter IDs · " +
-      (issues.map(e).join(", ") || (Object.values(health).some(v=>String(v).startsWith("Check required")) ? "Data unavailable" : "No date or cycle flags")) +
-      '</p></details><details class=pref><summary data-symbol=usage>Usage · latest 5,000 events</summary><select id="period">' +
-      options([7, 30, 90], 30) +
-      '</select> days<div id="usage"></div></details>' +
-      sections +
-      '<details class=pref><summary data-symbol=mail>Email previews · Sample</summary>' +
-      '<p>Fictional data only. Links and delivery are disabled.</p>' +
-      [["Weekly report",weekly],["Daily reminder",daily]].map(([label,html]) =>
-        '<details><summary>' + label + '</summary><iframe class="mail-preview" sandbox title="' +
-        label + '" srcdoc="' + e(html) + '"></iframe></details>').join("") + "</details>" +
-      (code === "TEST" || sampleMode ? '<details class=pref><summary data-symbol=archive>Data &amp; backup</summary><p>TEST only · In Customers, update the shared name or remark once. In Filters, match the customer number and filter ID before changing the service date or cycle. Leave IDs, formulas and Sheet 1 intact.</p><p>Before returning to the dashboard, resolve any pending saves and refresh. Check the latest values before editing.</p></details>' : "") +
-      '<details class=pref><summary data-symbol=history>Recent audit</summary>' +
-      (events.length ? table(["Time (MY)", "Filter ID", "Action", "By", "Source"],
-        events.slice(-20).reverse().map(x => [x.time, x.id, x.type, x.actor, x.source])) : "<p>No recorded events.</p>") +
-      '</details><details class=pref><summary data-symbol=panel>Developer</summary><p>v' +
-      e(document.querySelector('meta[name=version]').content) + " · " + e(code) +
-      (beta ? " · IT only · RED and GREEN read only" : "") + "</p></details>" +
-      '<p>Test sends use the saved test inbox or your signed-in address. Links are disabled.</p><button type="button" id="sample">Test daily</button> <button type="button" id="week">Test weekly</button>',
-    locked ? null : sampleMode ? "Apply to Sample" : "Save settings",
-    async (data) => {
-      if (locked) return false;
-      const patch = {},
-        base = {};
-      for (const [k, v] of Object.entries(fields)) {
-        let next = data.get(k);
-        if (k === "PRINT")
-          next = [0, 1, 2, 3].filter((i) => data.has("print" + i)).join(",");
-        if (k === "OPTIONS_RED_FILTER")
-          next = data
-            .getAll("model")
-            .map((n, i) => n.trim() + ":" + data.getAll("cycle")[i])
-            .join(",");
-        if (
-          k === "OPTIONS_RED_FILTER" &&
-          next ===
-            v
-              .split(",")
-              .map((x) => x.trim())
-              .join(",")
-        )
-          continue;
-        if (next !== null && next !== v) {
-          patch[k] = next;
-          base[k] = v;
-        }
-      }
-      if (!Object.keys(patch).length) return;
-      D.validateSettings({ ...fields, ...patch });
-      if (
-        !sampleMode &&
-        !confirm(
-          "Apply changes to " +
-            Object.keys(patch)
-              .map((k) => names[k] || k)
-              .join(", ") +
-            "?",
-        )
-      )
-        return false;
-      await request("configure", { patch, base });
-      if (beta && !sampleMode) {
-        const result = await request("settings");
-        const mismatch = Object.keys(patch).filter(k => result.fields[k] !== patch[k]);
-        if (mismatch.length) throw Error("Saved values differ. Reopen settings to review " + mismatch.join(", "));
-      }
-      toast(sampleMode ? "Sample settings applied" : "Settings saved");
-      await refresh();
-    },
-  );
-  const model = (n = "", days = 180) =>
-    $("modelsEdit").insertAdjacentHTML(
-      "beforeend",
-      '<div class="pair">' +
-        input("model", "Model", n, "text", 'required pattern="[^,:]+"') +
-        input("cycle", "Days", days, "number", "min=1 required") +
-        '<button type="button" data-drop>×</button></div>',
-    );
-  if ($("newModel")) {
-    for (const token of fields.OPTIONS_RED_FILTER.split(",").filter(Boolean))
-      model(...token.trim().split(":"));
-    $("newModel").onclick = () => model();
-    $("modelsEdit").onclick = (ev) => {
-      if (ev.target.hasAttribute("data-drop")) ev.target.parentElement.remove();
+  const model=(name="",days=180)=>$("modelsEdit").insertAdjacentHTML("beforeend",`<div class="ip-add">${input("model","Model",name,"text",'required pattern="[^,:]+"')}${input("cycle","Days",days,"number","min=1 required")}${btn('data-drop aria-label="Remove filter"',ic("remove"))}</div>`);
+  if($("newModel")){
+    csv(fields.OPTIONS_RED_FILTER).forEach(v=>model(...v.split(":")));
+    $("newModel").onclick=()=>{model();$("modelsEdit").lastElementChild.querySelector("input").focus();update()};
+    $("modelsEdit").onclick=ev=>{const drop=ev.target.closest("[data-drop]");if(drop){drop.parentElement.remove();update()}};
+  }
+  for(const group of sc.querySelectorAll("[data-calendar]")){
+    const hidden=group.querySelector("[type=hidden]"),date=group.querySelector("[type=date]"),list=group.querySelector(".ip-chips");
+    function chips(){
+      list.innerHTML=csv(hidden.value).map(v=>btn(`data-remove="${e(v)}" aria-label="Remove ${e(v)}"`,e(v)+ic("close"))).join("");
+      $("ipCSV").textContent=["HOLIDAY_EXTRA","WORK_EXTRA"].map(k=>k+"\n"+(form.elements[k]?.value||"—")).join("\n\n");
+    }
+    chips();
+    list.onclick=ev=>{const item=ev.target.closest("[data-remove]");if(item){hidden.value=csv(hidden.value).filter(x=>x!==item.dataset.remove).join(",");chips();update()}};
+    group.querySelector("[data-adddate]").onclick=()=>{
+      if(!date.value){date.focus();return}
+      const other=form.elements[hidden.name==="HOLIDAY_EXTRA"?"WORK_EXTRA":"HOLIDAY_EXTRA"];
+      if(csv(other?.value).includes(date.value)){alert.textContent="Remove this date from the other list first.";return}
+      hidden.value=[...new Set([...csv(hidden.value),date.value])].sort().join(",");
+      date.value="";chips();update();
     };
   }
+  const values=()=>{
+    const f=new FormData(form),out={};
+    for(const k of Object.keys(fields)){
+      let val=f.get(k);
+      if(form.elements[k]?.type==="checkbox")val=val===null?"FALSE":"TRUE";
+      if(k==="PRINT")val=statuses.map((_,i)=>i).filter(i=>f.has("print"+i)).join(",");
+      if(k==="OPTIONS_RED_FILTER")val=f.getAll("model").map((v,i)=>v.trim()+":"+f.getAll("cycle")[i]).join(",");
+      if(val!==null)out[k]=val;
+    }
+    return out;
+  };
+  const baseline=values();
+  function diff(){
+    return Object.fromEntries(Object.entries(values()).filter(([k,v])=>v!==baseline[k]));
+  }
+  const hint=(key,s)=>{if($("hint-"+key))$("hint-"+key).textContent=s};
+  function update(){
+    if(busy)return;
+    alert.textContent="";
+    const v=values(),n=Object.keys(diff()).length;
+    dirty=n>0;
+    root.toggleAttribute("data-unsaved",dirty);
+    status.textContent=locked?"Read only":dirty?`${n} unsaved change${n===1?"":"s"}`:"";
+    status.classList.toggle("dirty",dirty);
+    if(save)save.disabled=!dirty;
+    root.querySelector("footer").hidden=!dirty&&!locked;
+    sc.querySelectorAll(".ip-send").forEach(x=>{x.disabled=dirty;x.title=dirty?"Save changes first":""});
+    hint("print",csv(v.PRINT).length+" selected");
+    hint("general",v.MODE==="Normal"?v.AUTOSAVE_SECONDS+" s":v.MODE);
+    const count=csv(v.OPTIONS_RED_FILTER).length;
+    hint("filters",count?num(count)+(count===1?" model":" models"):"Default");
+    hint("weekly",v.WEEKLY_ENABLED==="TRUE"?days[Number(v.WEEKLY_DAY)-1]:"Off");
+    hint("usage",$("period").value+" days");
+  }
+  const dismiss=()=>{if(!busy&&(!dirty||confirm("Discard unsaved changes?")))close()};
+  $("close").onclick=dismiss;
+  d.oncancel=ev=>{ev.preventDefault();if(current!=="root")go("root");else dismiss()};
+  d.onclick=ev=>{if(ev.target===d)dismiss()};
+  form.oninput=update;
+  form.onchange=update;
+  form.onkeydown=ev=>{
+    if(ev.key==="Enter"&&ev.target.matches("input")){
+      ev.preventDefault();
+      ev.target.closest("[data-calendar]")?.querySelector("[data-adddate]").click();
+    }
+  };
+  form.noValidate=true;
+  form.onsubmit=async ev=>{
+    ev.preventDefault();
+    if(!dirty||busy||locked)return;
+    if(gen!==generation){alert.textContent="Session changed. Reopen settings.";return}
+    const loose=sc.querySelectorAll("[data-calendar] input[type=date]");
+    for(const date of loose)if(date.value){
+      go("calendar");alert.textContent="Add the selected date or clear it before saving.";date.focus();return;
+    }
+    const invalid=form.querySelector("input:invalid");
+    if(invalid){go(invalid.closest("[data-page]").dataset.page);invalid.reportValidity();return}
+    const patch=diff(),base=Object.fromEntries(Object.keys(patch).map(k=>[k,fields[k]]));
+    let written=false;
+    try{
+      if("PRINT" in fields && "AUTOSAVE_SECONDS" in fields)D.validateSettings({...fields,...patch});
+      if(patch.OPTIONS_CYCLES&&!csv(patch.OPTIONS_CYCLES).every(n=>/^\d+$/.test(n)&&+n>0&&+n<=36500))throw Error("Enter cycles in days, separated by commas.");
+      if(Object.entries(patch).some(([k,v])=>/^(SIM_ROLE_|ROLE_|TO_EMAIL|CC_EMAILS|WEEKLY_TO|TEST_RECIPIENT)/.test(k)&&csv(v).some(s=>!/^\S+@[^@\s]+\.[^@\s]+$/.test(s))))throw Error("Check the email addresses.");
+      if(patch.MODE&&patch.MODE!=="Normal"&&!confirm("Switch to "+patch.MODE+"?"))return;
+      busy=true;sc.inert=true;save.disabled=true;status.textContent="Saving…";snapshot=null;
+      await request("configure",{patch,base});
+      written=true;
+      if(beta){
+        const actual=await warmSettings(request);
+        if(Object.keys(patch).some(k=>actual.fields[k]!==patch[k]))throw Error("Check the saved values.");
+      }
+      if(!alive())return;
+      dirty=false;close();
+      toast(sample?"Sample settings applied":"Settings saved");
+      await refresh();
+    }catch(err){
+      snapshot=null;
+      if(!d.open)return toast("Settings saved · Sync again");
+      alert.textContent=written?"Save accepted. Reopen to verify.":err.permanent?"Settings rejected. Check for conflicting changes before retrying.":err.message;
+      if(written){dirty=false;root.removeAttribute("data-unsaved");sc.inert=true}
+      status.textContent=written?"Check settings":"Not saved";
+    }finally{busy=false;sc.inert=written;save.disabled=!dirty}
+  };
+  if(locked)sc.querySelectorAll("[name],#newModel,[data-drop],[data-adddate],[data-remove]").forEach(x=>x.disabled=true);
+  update();
   $("period").onchange = () => {
     const period = events.filter(
       (x) =>
         x.time.slice(0, 10) >= D.add(localDay(), 1 - Number($("period").value)),
     );
-    if (sampleMode || code === "TEST") {
+    if (sample || code === "TEST") {
       const totals = ["notify", "confirm", "snooze"].map(type =>
         [type, period.filter(x => x.type === type).length]);
-      $("usage").innerHTML = "<p>Excluded from staff reports.</p>" + table(["Action", "Test only"], totals);
+      $("usage").innerHTML = block("TEST activity",totals.map(([k,n])=>info(({notify:"Notified",confirm:"Confirmed",snooze:"Snoozed"})[k],n)).join(""));
       return;
     }
     $("usage").innerHTML = ["notify", "confirm"]
@@ -258,43 +319,18 @@ export async function panel(request, refresh, code, beta = false, sessionHealth 
       .join("");
   };
   $("period").onchange();
-  if (sampleMode || (beta && (!result.testDelivery || (result.fields.MODE || "Normal") !== "Normal"))) {
-    $("sample").previousElementSibling.remove();
-    $("sample").remove();
-    $("week").remove();
-    return;
-  }
-  if (locked) {
-    $("modal")
-      .querySelectorAll(
-        "input,textarea,select:not(#period),#newModel,[data-drop]",
-      )
-      .forEach((el) => (el.disabled = true));
-    $("modal").querySelector("form").onsubmit = (e) => e.preventDefault();
-    $("sample").previousElementSibling.textContent = "Email disabled";
-    $("sample").remove();
-    $("week").remove();
-    return;
-  }
-  if (beta) {
-    $("sample").previousElementSibling.textContent = "Manual TEST reports use TEST records only. Daily actions open the protected TEST site. No CC or BCC.";
-    $("sample").textContent = "Send TEST daily";
-    $("week").textContent = "Send TEST weekly";
-  }
-  for (const [id, kind] of [
-    ["sample", "daily"],
-    ["week", "weekly"],
-  ])
-    $(id).onclick = async () => {
-      try {
-        $(id).disabled = true;
-        if (beta && !confirm("Send the " + kind + " report from TEST to your IT inbox?")) return;
-        const result = await request(beta ? "report" : "testMail", { kind, requestId:crypto.randomUUID() });
-        toast(result.provider ? "Accepted by " + result.provider : "Test submitted");
-      } catch (err) {
-        toast(err.message);
-      } finally {
-        $(id).disabled = false;
-      }
+
+  for(const [id,kind] of [["sample","daily"],["week","weekly"]]){
+    const button=$(id);
+    if(!button||!canSend)continue;
+    button.onclick=async()=>{
+      if(busy||dirty||!confirm("Send "+kind+" to "+(address||"the configured test inbox")+"?"))return;
+      busy=true;sc.inert=true;alert.textContent="Sending…";
+      try{
+        const reply=await request(beta?"report":"testMail",{kind,requestId:crypto.randomUUID()});
+        alert.textContent="Accepted by "+(reply.provider||"mail service");
+      }catch(_){alert.textContent="Check the inbox before retrying."}
+      finally{busy=false;sc.inert=false;snapshot=null}
     };
+  }
 }

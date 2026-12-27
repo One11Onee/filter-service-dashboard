@@ -198,6 +198,7 @@ export function operate(type, rows, save, calendar) {
       date: "Confirm replacement",
       snooze: "Snooze until",
       confirm: "Confirm replacement",
+      archive: "Delete filter?", request: "Request deletion?", restore: "Restore filter?",
     }[type] || type + " filter?",
     "<p>" +
       rows.length +
@@ -218,10 +219,11 @@ export function operate(type, rows, save, calendar) {
               ? 'min="' + D.add(today, 1) + '" required'
               : 'max="' + today + '" required',
           )
-        : input("reason", "Reason", "", "text", "required")),
-    "Confirm",
+        : input("reason", "Reason (optional)", "", "text", 'maxlength="400"')),
+    type === "archive" ? "Delete" : "Confirm",
     (d) => run(d.get("date"), d.get("reason")),
   );
+  if (type === "archive") $("modal").querySelector("[type=submit]").className = "danger";
   if (choices) {
     const date = $("modal").querySelector("[name=date]");
     const buttons = $("modal").querySelectorAll("[data-day]");

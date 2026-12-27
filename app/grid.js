@@ -504,7 +504,7 @@ export function preparePaper(
       left +
       "} @bottom-center {" +
       format +
-      "content:' ';width:12%} @bottom-right {" +
+      "content: counter(page) ' / ' counter(pages);text-align:center;width:12%} @bottom-right {" +
       format +
       "content:" +
       right +

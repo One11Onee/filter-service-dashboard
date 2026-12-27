@@ -23,8 +23,8 @@ import {
 } from "./grid.js";
 import { selection } from "./calendar.js";
 import { edit, history as showHistory, actionMenu, operate } from "./editor.js";
-import { panel } from "./panel.js";
-import { filters, expand, motion } from "./interaction.js";
+import { panel, warmSettings, clearSettings } from "./panel.js";
+import { filters, expand, motion, rowFeedback } from "./interaction.js";
 let p,
   service,
   rows = [],
@@ -195,13 +195,9 @@ function redraw() {
   const n = paint(visible, f, p);
   filters(f, p, redraw);
   $("count").textContent =
-    "Showing " +
-    n +
-    " customer(s) · " +
-    visible.length +
-    " of " +
-    rows.length +
-    " filter(s)";
+    n.toLocaleString("en-US") + (n===1?" customer":" customers") + " · " +
+    visible.length.toLocaleString("en-US") + " of " +
+    rows.length.toLocaleString("en-US") + (rows.length===1?" filter":" filters");
   const pending = rows.filter((r) => r.approval === "PENDING_DELETE");
   $("approvalCard").hidden = !pending.length || !p.senior || !p.canEdit;
   $("approvalCard").innerHTML =
@@ -245,7 +241,7 @@ function redraw() {
 }
 function notice(force = false) {
   if (service === "TEST" && !p.canEdit && !p.dataWarning)
-    p.dataWarning = "Read only. TEST data and settings cannot be changed here.";
+    p.dataWarning = p.beta && p.it ? "Records are read only · Review IT Panel → General" : "Read only. TEST data and settings cannot be changed here.";
   const k = "read:" + p.email + ":" + service;
   $("updates").hidden = !p.notice;
   const showNotice = p.notice && (force || localStorage.getItem(k) !== p.notice);
@@ -275,7 +271,7 @@ function show() {
   $("service").value = service;
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
-  $("user").title = "v2.0.0-beta.14";
+  $("user").title = "v2.0.0-beta.15";
   notice();
   redraw();
 }
@@ -284,11 +280,23 @@ function reset() {
   $("search").value = "";
   $("collapse").textContent = "Collapse All";
 }
+let settingsTimer;
+function scheduleSettings(){
+  clearTimeout(settingsTimer);
+  if(!p?.it||!p.beta||service!=="TEST"||params.has("action"))return;
+  const stamp=epoch;
+  settingsTimer=setTimeout(()=>{
+    if(stamp===epoch&&!q?.pending&&!document.hidden&&p?.it&&service==="TEST")
+      warmSettings(request).catch(()=>{});
+  },650);
+}
 async function load(target) {
   if (q?.pending) throw Error("Finish syncing before switching");
   $("service").disabled = true;
   $("panel").hidden = $("audit").hidden = $("add").hidden = true;
   $("island").querySelector("button")?.remove();
+  clearTimeout(settingsTimer);
+  clearSettings();
   const id = ++epoch;
   health = { "Last sync":"Not checked this session", "Last save":"No save this session" };
   $("island").classList.remove("expanded");
@@ -325,7 +333,7 @@ async function load(target) {
         changes = ops;
         syncUI(msg);
         redraw();
-        if (done) toast("Saved in Sample");
+        if (done) {clearSettings();toast("Saved in Sample");}
       },
       async (result) => {
         server = result.rows;
@@ -400,6 +408,7 @@ async function load(target) {
       changes = ops;
       syncUI(msg);
       if (completed) {
+        clearSettings();
         if (readbackWarning)
           toast("Customer details changed · Review latest data");
         else toast("✓ All changes saved", lastUndo);
@@ -442,6 +451,7 @@ async function load(target) {
   if (snapshot || fetched) show();
   if ((initial || fetched) && !q.pending) syncUI("");
   else if (!q.pending) await refresh();
+  if(id===epoch)scheduleSettings();
 }
 async function remember() {
   const valid = !p.dataWarning || (p.beta && !p.canEdit &&
@@ -509,7 +519,9 @@ async function save(ops) {
   f.selected.clear();
   f.select = false;
   const stamp = epoch,
+    feedback = rowFeedback(ops),
     ticket = await q.push(ops);
+  if (stamp === epoch) feedback?.();
   const undo = async () => {
     lastUndo = null;
     if (stamp !== epoch) throw Error("Return to the original service");
@@ -626,8 +638,9 @@ function handlers() {
       370,
     );
     if ($("service").disabled) return;
+    clearSettings();
     if (!q || !$("welcome").hidden) return load(service).catch(error);
-    return refresh();
+    return refresh().then(scheduleSettings);
   };
   $("updates").onclick = () => notice(true);
   $("search").placeholder = "Search customer, remark, ID…";
@@ -667,6 +680,9 @@ function handlers() {
   window.onafterprint = () => {
     delete $("paper").dataset.custom;
   };
+  $("panel").addEventListener("pointerenter",()=>{
+    if(p?.it && p.beta && service==="TEST" && !q?.pending)warmSettings(request).catch(()=>{});
+  });
   $("panel").onclick = () => {
     if (q?.pending) return toast("Finish syncing before changing settings");
     return panel(
@@ -675,6 +691,7 @@ function handlers() {
       test() ? "Sample" : service,
       !!p.beta,
       { ...health },
+      p.email,
     );
   };
   $("audit").onclick = async () =>
@@ -782,6 +799,7 @@ function handlers() {
   }
   $("logout").onclick = async () => {
     if (q?.pending) return toast("Sync changes first");
+    clearTimeout(settingsTimer);clearSettings();
     await purgeSnapshots();
     for (const k of Object.keys(localStorage))
       if (k.startsWith("wf_") || k.startsWith("read:"))
@@ -793,7 +811,7 @@ function handlers() {
     if (q && !q.blocked && !test() && !$("service").disabled) refresh().catch(error);
   });
   window.onbeforeunload = (e) => {
-    if (!test() && q?.pending) {
+    if ((!test() && q?.pending) || document.querySelector("dialog[open] .ip[data-unsaved]")) {
       e.preventDefault();
       e.returnValue = true;
     }
@@ -811,7 +829,7 @@ function handlers() {
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p" && p) {
       e.preventDefault();
-      $("print").click();
+      if (!$("modal").open) $("print").click();
     }
   };
 }
@@ -821,7 +839,21 @@ async function mail() {
     rev = params.get("rev");
   service = params.get("sheet");
   if (beta && service !== "TEST") throw Error("Only TEST email actions are available here");
-  const { row, profile } = await request(beta ? "mailView" : "link", { id, rev, type });
+  const dashboard=()=> {
+    const link=document.createElement("a");
+    link.href=beta?"/beta/":"/";
+    link.textContent="Open dashboard";
+    $("welcome").append(link);
+  };
+  let row,profile;
+  try{
+    if(!["notify","confirm"].includes(type)||!id||!rev)throw Object.assign(Error("Invalid link"),{permanent:true});
+    ({row,profile}=await request(beta?"mailView":"link",{id,rev,type}));
+  }catch(error){
+    $("welcome").textContent=error.permanent?"This action is no longer available. Check the current record. ":"Unable to check this action. Reload to retry. ";
+    dashboard();
+    return;
+  }
   const label = type === "notify" ? "Mark as notified" : "Confirm replacement";
   $("welcome").innerHTML =
     "<h2>" +
@@ -831,6 +863,7 @@ async function mail() {
     " · " +
     row.days +
     " days</p>";
+  dashboard();
   const batch = crypto.randomUUID();
   dialog(
     label,
@@ -852,7 +885,15 @@ async function mail() {
         : ""),
     label,
     async (data) => {
-      if (beta) await request("mailCommit", {type,id,rev,batch,date:data.get("date")});
+      if (beta) {
+        try{await request("mailCommit", {type,id,rev,batch,date:data.get("date")})}
+        catch(err){
+          if(!err.permanent)throw Error("Delivery uncertain. Check the dashboard before retrying.");
+          $("welcome").textContent="The record changed or the link expired. ";
+          dashboard();
+          return;
+        }
+      }
       else await request("save", {
         source: "Email",
         batch,
@@ -860,6 +901,7 @@ async function mail() {
       });
       $("welcome").innerHTML =
         "<h2>Updated successfully</h2><p>You can close this tab.</p>";
+      dashboard();
     },
   );
 }
