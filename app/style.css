@@ -2484,3 +2484,11 @@ dialog .action-set.destructive button.menu,dialog .action-set.destructive button
 #metrics .kpi{transition:transform .25s var(--spring),border-color .2s,box-shadow .2s,background-color .2s}
 #metrics .kpi[aria-pressed=true]{background-color:color-mix(in srgb,var(--primary) 8%,var(--kpi-bg))}
 @media(prefers-reduced-motion:reduce){#metrics .kpi{transition:none}}
+
+.ip .perf-hero{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--ip-card, var(--ip-fill));padding:16px 0;border-radius:17px;text-align:center}
+.ip .perf-hero div+div{border-inline-start:1px solid var(--ip-line)}
+.ip .perf-hero small{color:var(--muted);font-size:12px}
+.ip .perf-hero strong{display:block;font-size:clamp(15px,3vw,21px);font-weight:620;letter-spacing:-.03em;margin-top:5px;font-variant-numeric:tabular-nums}
+.ip #perfView strong{font-variant-numeric:tabular-nums}
+.ip #perfView .ip-line strong{color:var(--ip-key)}
+.ip #perfView .ip-line span{color:var(--muted)}

@@ -45,6 +45,7 @@ const server = [
   `
 function getTargetSpreadsheet_(){throw Error("Production access disabled")}
 function doPost(e){
+ const started=Date.now();
  const out=value=>ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);
  const lock=LockService.getScriptLock();
  try{
@@ -54,11 +55,15 @@ function doPost(e){
  if(!token||token!==b.token||b.sheet!=="TEST"||!b.email||b.viewAs||b.source||
  ${split ? 'b.email!==props.getProperty("SPLIT_IT_EMAIL")||' : ''}
  !["session","read","history","audit","settings"${split ? ',"save","configure"' : ''}${delivery ? ',"report","mailView","mailCommit"' : ''}].includes(b.action))return out({error:"Access denied"});
+ const waitStart=Date.now();
  if(!lock.tryLock(12000))return out({error:"Busy",retry:true});
+ const lockMs=Date.now()-waitStart;
  const ss=SpreadsheetApp.openById("${id}");
  if(ss.getName()!=="Itsaso - TEST")throw Error("Incorrect TEST workbook");
  const result=dispatch_(b,ss);
  ${split ? '' : 'if(result.profile)result.profile.canEdit=false; if(b.action==="session")result.canEdit=false;'}
+ if(b.measure===true && result && !result.error)
+   result._timing={gas:Date.now()-started,lock:lockMs};
  return out(result);
  }catch(e){return out({error:"Check TEST configuration"})}finally{if(lock.hasLock())lock.releaseLock()}
 }

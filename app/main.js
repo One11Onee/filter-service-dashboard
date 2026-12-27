@@ -153,17 +153,21 @@ setInterval(() => {
   if (q?.pending || syncState) syncUI();
 }, 500);
 
+import { startRequest, startSession, renderTime, cacheResult } from "./performance.js";
 const request = (action, data = {}) => {
   if (test() || demo) throw Error("Test mode is isolated");
   const target = service, stamp = epoch, start = performance.now();
+  const end=startRequest(action);
+  let timing;
   const track = (ok) => {
+    end(ok,timing);
     if (target !== service || stamp !== epoch || !["save","read"].includes(action)) return;
     const label = action === "read" ? "Last sync" : "Last save";
     health[label] = (ok ? "OK" : "Failed") + " · " +
       new Date().toLocaleTimeString("en-GB", { timeZone:"Asia/Kuala_Lumpur" }) +
       " MYT · " + ((performance.now() - start)/1000).toFixed(2) + " s";
   };
-  return api(action, { sheet: service, viewAs: as, ...data }).then(
+  return api(action, { sheet: service, viewAs: as, ...data },value=>timing=value).then(
     result => { track(true); return result; },
     error => { track(false); throw error; },
   );
@@ -192,6 +196,7 @@ function applyFilter(control){
   filterFeedback(control,$("grid"),$("count"));
 }
 function redraw(prioritizeViewport=false) {
+  const start=performance.now();
   p.today = localDay();
   let predicted = server;
   try {
@@ -256,6 +261,7 @@ function redraw(prioritizeViewport=false) {
         );
       })
       .join(" ");
+  renderTime(start,prioritizeViewport===true?"filter":"first");
 }
 function notice(force = false) {
   if (service === "TEST" && !p.canEdit && !p.dataWarning)
@@ -299,7 +305,7 @@ function show() {
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
   showKeys(p.email,!!p.beta);
-  $("user").title = "v2.0.0-beta.20";
+  $("user").title = "v2.0.0-beta.21";
   notice();
   redraw();
 }
@@ -326,6 +332,7 @@ async function load(target) {
   clearTimeout(settingsTimer);
   clearSettings();
   const id = ++epoch;
+  startSession();
   health = { "Last sync":"Not checked this session", "Last save":"No save this session" };
   $("island").classList.remove("expanded");
   $("islandText").textContent = "Ready";
@@ -424,8 +431,10 @@ async function load(target) {
   $("audit").hidden = $("as").hidden = true;
   $("user").textContent = p.actor;
   key = [p.email, p.role, service].join(":");
+  const lookup=performance.now();
   const snapshot = initial ? initial.rows : await cache("snapshot:" + key);
   if (id !== epoch) return;
+  cacheResult(initial?"Cold start":snapshot?"Hit":"Miss",initial?undefined:lookup);
   if (service === "TEST" && !p.beta) p.canEdit = false;
   if (snapshot) server = snapshot;
   if (initial) await remember();
@@ -499,7 +508,17 @@ async function remember() {
     else localStorage.removeItem(marker);
   }
 }
-async function refresh() {
+let readingNow;
+function refresh(){
+  if(test()||q?.pending)return syncRecords();
+  if(readingNow?.id===epoch && readingNow.version===reading)return readingNow.task;
+  const task=syncRecords();
+  readingNow={id:epoch,version:reading,task};
+  const done=()=>{if(readingNow?.task===task)readingNow=null};
+  task.then(done,done);
+  return task;
+}
+async function syncRecords() {
   if (test()) {
     if (q?.pending) return q.retry();
     show();

@@ -83,13 +83,14 @@ function dispatch_(b, isolated = null) {
     isolated ? splitTest && it && mode === "Normal" :
       (it || (mode === "Normal" && levels(code) === "Edit"));
   Domain.check(it || mode !== "Maintenance", "Maintenance in progress");
+  const needsProfile=["session","read","link","mailView"].includes(b.action);
   const calendars = {};
-  for (const y of [Number(ctx.today.slice(0,4)), Number(ctx.today.slice(0,4)) + 1]) {
+  if(needsProfile)for (const y of [Number(ctx.today.slice(0,4)), Number(ctx.today.slice(0,4)) + 1]) {
     try {
       calendars[y] = JSON.parse(PropertiesService.getScriptProperties().getProperty("SGR_" + y) || "[]");
     } catch (_) { /* Show provisional dates when cache is unavailable. */ }
   }
-  const profile = {
+  const profile = !needsProfile ? null : {
     calendar: Domain.calendar(config, calendars),
     ...ctx,
     admin,
@@ -99,10 +100,10 @@ function dispatch_(b, isolated = null) {
     sheets,
     notice:
       (!config.NOTICE_START ||
-        day_() >=
+        ctx.today >=
           (asDay_(config.NOTICE_START) || String(config.NOTICE_START))) &&
       (!config.NOTICE_END ||
-        day_() <= (asDay_(config.NOTICE_END) || String(config.NOTICE_END)))
+        ctx.today <= (asDay_(config.NOTICE_END) || String(config.NOTICE_END)))
         ? config.NOTICE || ""
         : "",
     autosave: Number(R.AUTOSAVE_SECONDS || 10),
@@ -131,14 +132,15 @@ function dispatch_(b, isolated = null) {
       ["report","mailView","mailCommit"].includes(b.action)) {
     Domain.check(it && canEdit && code === "TEST", "IT in Normal mode only");
     if (b.action === "report") return testReport_(ss, b, ctx);
-    const row = dataset_(ss, code).rows.find(r=>r.id === b.id);
+    const checkedSet=dataset_(ss,code);
+    const row = checkedSet.rows.find(r=>r.id === b.id);
     Domain.check(row && row.usage && !row.archived && !row.notified &&
       !(row.snooze > ctx.today) && Domain.view(row,ctx.today).status < 2 &&
       (row.revision || "initial") === b.rev && ["notify","confirm"].includes(b.type),
       "Expired TEST link");
     if (b.action === "mailView") return {row,profile};
     return writeBatch_(ss, code, [{type:b.type,id:row.id,base:row,date:b.date,group:b.batch}],
-      {...ctx,source:"Email"}, b.batch);
+      {...ctx,source:"Email"}, b.batch,checkedSet);
   }
   if (isolated)
     Domain.check(
@@ -191,14 +193,12 @@ function dispatch_(b, isolated = null) {
       "Check customer",
     );
     return out({
-      events: events_(ss, code)
-        .filter((x) => x.cid === b.cid)
-        .slice(-60)
+      events: events_(ss, code, 60, b.cid)
         .reverse(),
     });
   }
   if (b.action === "audit" && senior)
-    return out({ events: events_(ss, code).slice(-300).reverse() });
+    return out({ events: events_(ss, code, 300).reverse() });
   Domain.check(it, "IT only");
   if (!isolated && b.action === "testMail") {
     sendTest_(ss, code, email, b.kind);

@@ -7,6 +7,7 @@ const headers = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   "X-Frame-Options": "DENY",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 };
 const reply = (body, status = 200) => Response.json(body, { status, headers });
 const deny = () => reply({ error: "IT access required" }, 403);
@@ -47,8 +48,12 @@ export async function onRequest({ request, env }) {
   if (url.pathname === "/beta")
     return Response.redirect(host + "/beta/" + url.search, 302);
   if (url.pathname === "/beta/" && request.method === "GET") {
-    return new Response(html, {
-      headers: { ...headers, "Content-Type": "text/html;charset=utf-8" },
+    const nonce=crypto.randomUUID().replaceAll("-","");
+    const csp="default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "+
+      "script-src 'nonce-"+nonce+"' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; "+
+      "img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; form-action 'none'";
+    return new Response(html.replaceAll("<script ", '<script nonce="'+nonce+'" '), {
+      headers: { ...headers, "Content-Security-Policy":csp, "Content-Type": "text/html;charset=utf-8" },
     });
   }
   if (
@@ -61,10 +66,12 @@ export async function onRequest({ request, env }) {
   let stage = "request";
   const failure = reason => reply({error: "Beta - " + reason, retry: true}, 424);
   try {
+    if(Number(request.headers.get("Content-Length"))>600000)return deny();
     const raw = await request.text();
     if (raw.length > 150000) return deny();
     const b = JSON.parse(raw);
-    if (b.viewAs || b.email || b.token || b.source) return deny();
+    if (!b || typeof b!=="object" || Array.isArray(b) || b.viewAs ||
+        ["email","token","source"].some(k=>Object.hasOwn(b,k)))return deny();
     const sheet = b.sheet ?? (b.action === "session" ? "TEST" : "");
     const test = sheet === "TEST";
     if (!test && !["RED", "GREEN"].includes(sheet)) return deny();
@@ -98,6 +105,8 @@ export async function onRequest({ request, env }) {
     if (!token || !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(endpoint))
       return failure("Service not configured");
     stage = "Google connection failed";
+    if(test)payload.measure=true;
+    const started=Date.now();
     const upstream = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -127,7 +136,15 @@ export async function onRequest({ request, env }) {
       p.previewReadOnly=!test;
       if (!test) p.dataWarning=sheet+" · Read only";
     }
-    return reply(data);
+    const timing=["google;dur="+(Date.now()-started)];
+    if(test && data._timing){
+      for(const metric of ["gas","lock"]){
+        const ms=data._timing[metric];
+        if(Number.isSafeInteger(ms)&&ms>=0)timing.push(metric+";dur="+ms);
+      }
+      delete data._timing;
+    }
+    return Response.json(data,{headers:{...headers,"Server-Timing":timing.join(", ")}});
   } catch {
     return failure(stage);
   }

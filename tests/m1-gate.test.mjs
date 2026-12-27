@@ -19,7 +19,7 @@ function fixture(){
     fetch:async (url,opts)=>{
       const b=JSON.parse(opts.body);calls.push({url,b});
       return Response.json(b.action==='session'?{role:'IT',admin:true,it:true,email:admin,service:b.sheet,
-        sheets:b.sheet==='TEST'?['TEST']:['RED','GREEN'],canEdit:b.sheet==='TEST'}:{ok:true});
+        sheets:b.sheet==='TEST'?['TEST']:['RED','GREEN'],canEdit:b.sheet==='TEST'}:{ok:true,_timing:{gas:95,lock:1}});
     }};
   vm.runInNewContext(source,context);
   const run=(body,who=admin)=>context.onRequest({env,request:new Request(origin+'/beta/api',{method:'POST',
@@ -70,4 +70,17 @@ test("M5 reject recipient injection and never forward identity overrides",async(
   assert.equal(calls[0].b.to,undefined);
   assert.equal(calls[0].b.cc,undefined);
   assert.equal(calls[0].b.email,admin);
+});
+
+test("TEST forwards numeric timing only, no-store replies and no client identity overrides",async()=>{
+  const {calls,run}=fixture();
+  const res=await run({action:"audit",sheet:"TEST"});
+  assert.equal(res.status,200);
+  assert.equal(calls[0].b.measure,true);
+  assert.equal(res.headers.get("cache-control"),"private, no-store");
+  assert.match(res.headers.get("server-timing"),/^google;dur=\d+, gas;dur=95, lock;dur=1$/);
+  assert.deepEqual(await res.json(),{ok:true});
+  for(const extra of [{email:""},{source:null},{token:false}])
+    assert.equal((await run({action:"session",...extra})).status,403);
+  assert.equal(calls.length,1);
 });

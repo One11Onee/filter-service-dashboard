@@ -10,9 +10,21 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   let offline=false;
   const errors=[],requests=[];
   p.on("pageerror",e=>errors.push(e.message));
+  // Exercise the mounted page and CSP with synthetic identity and local requests.
+  const context={Response,URL,crypto:require("node:crypto").webcrypto,
+    jwtVerify:async()=>({payload:{email:"it@example.invalid"}}),createRemoteJWKSet:()=>({})};
+  require("node:vm").runInNewContext(fs.readFileSync(".test-build/mounted.mjs","utf8")
+    .replace(/^import .*$/m,"").replace("export async function onRequest","async function onRequest"),context);
+  const page=await context.onRequest({env:{BETA_ACCESS_CONFIG:JSON.stringify({
+    issuer:"https://example.cloudflareaccess.com",audience:"a".repeat(64),admin:"it@example.invalid"})},
+    request:new Request("https://itsaso.sqrtone.com/beta/",{headers:{"Cf-Access-Jwt-Assertion":"mock"}})});
+  assert.equal(page.status,200);
+  const html=await page.text(), headers=Object.fromEntries(page.headers);
+  assert.ok(headers["content-security-policy"].includes("nonce-"));
+  p.on("console",m=>{if(/violates.*content security policy/i.test(m.text()))errors.push(m.text().slice(0,145))});
   await p.route("**/*",async route=>{
     const path=new URL(route.request().url()).pathname;
-    if(path==="/beta/")return route.fulfill({body:fs.readFileSync(".test-build/mounted.html"),contentType:"text/html"});
+    if(path==="/beta/")return route.fulfill({body:html,headers});
     if(path==="/logo.png")return route.fulfill({path:"logo.png"});
     if(path!=="/beta/api")return route.abort();
     const body=route.request().postDataJSON(), {action,sheet}=body;
@@ -28,7 +40,7 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
     if(result.error)return route.fulfill({status:409,json:result});
     const profile=action==="session"?result:result.profile;
     if(profile)Object.assign(profile,{beta:true,service:"TEST",sheets:["TEST","RED","GREEN"]});
-    return route.fulfill({json:result});
+    return route.fulfill({json:result,headers:{"Server-Timing":"google;dur=940, gas;dur=725, lock;dur=8"}});
   });
   const open=()=>p.goto("http://localhost/beta/");
   const notify=p.locator("#recordsTable [data-act=notify]").first();
@@ -57,6 +69,14 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   }
   await p.click("[data-open=health]");
   await snap("health");
+  await p.click('[data-page="health"] [data-open="performance"]');
+  await p.locator("#perfView").waitFor();
+  const text=await p.innerText("#perfView");
+  for(const metric of ["725 ms","940 ms","8 ms","Cold start","API calls"])assert.ok(text.includes(metric),metric);
+  assert.deepEqual(requests,["read","settings"]);
+  await snap("performance");
+  await p.click("#ipBack");
+  await p.locator('[data-page="health"]').waitFor();
   await p.click("#ipBack");
   await p.click("[data-open=mail]");
   assert.equal(await p.locator(".ip-send:visible").count(),2);

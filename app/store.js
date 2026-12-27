@@ -10,7 +10,7 @@ export const esc = (x) =>
   );
 export const localDay = () =>
   new Date(Date.now() + 28800000).toISOString().slice(0, 10);
-export async function api(action, data = {}) {
+export async function api(action, data = {}, observe = ()=>{}) {
   if (location.protocol === "file:") throw Error("Offline demo");
   const res = await fetch("/api", {
     method: "POST",
@@ -18,6 +18,7 @@ export async function api(action, data = {}) {
     body: JSON.stringify({ ...data, action }),
     signal: AbortSignal.timeout(35000),
   });
+  observe(res.headers.get("Server-Timing"));
   let body;
   try {
     body = await res.json();

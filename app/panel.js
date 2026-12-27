@@ -1,5 +1,6 @@
 import { esc as e, $, localDay } from "./store.js";
 import { dialog, input, table, toast } from "./ui.js";
+import { performanceView } from "./performance.js";
 import { daily, weekly } from "./mail-preview.js";
 import D from "./domain.js";
 import { readKeys, saveKeys, keyControls, keyNames, resetKeys, shortcutLabel } from "./shortcuts.js";
@@ -150,12 +151,13 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
   }).join("");
   const people=block("Team",accounts);
   page(b,"people","Users & permissions","users","#3679e5",beta?"Simulation":"",people?(beta?note("Simulated permissions · Only IT can sign in to TEST."):"")+people:"","admin access roles name");
+  if(!sample)page(c,"performance","Performance","health","#16867f","This session",'<div id="perfView"></div>',"cache speed time gas sync save requests latency");
   page(c,"usage","Usage","usage","#6159d8","",`<div class="ip-field"><label>Period<select id="period">${[7,30,90].map(n=>`<option value="${n}" ${n===30?"selected":""}>Last ${n} days</option>`).join("")}</select></label></div><div id="usage"></div>`,"activity statistics");
   page(c,"audit","Recent audit","history","#16a36c",num(events.length),events.length?table(["Time (MY)","Filter ID","Action","By","Source"],events.slice(-20).reverse().map(x=>[myt(x.time),x.id,x.type,x.actor,x.source])):note("No recorded events."),"log changes");
   page(c,"about","Data & version","archive","#74829a","v"+document.querySelector('meta[name=version]').content.split("-").pop(),
     block("System",info("Environment",code)+info("Dashboard",document.querySelector('meta[name=version]').content))+
     (beta||sample?block("Offline workflow",info("Customers","Edit name and remark once.")+info("Filters","Keep IDs intact when updating dates or cycles.")+info("Reconnect","Finish pending saves, sync, then check values.")):""),"backup sheets developer");
-  const healthPage=block("Services",Object.entries(h).map(([key,value])=>info(key,myt(value))).join(""))+
+  const healthPage=(sample?"":block("Diagnostics",btn('data-open="performance"',ic("health")+"<span>Performance</span><small>This session</small>"+ic("back"),"ip-row")))+block("Services",Object.entries(h).map(([key,value])=>info(key,myt(value))).join(""))+
     (invalidRows.length?note("Check row numbers "+invalidRows.join(", ")):"")+(issues.length?note("Check filters "+issues.join(", ")):"");
   const metrics=[[metric("Customers / Filters",/^(\d+)/)??metric("Sheet 1",/^(\d+)/),"Filters"],[metric("Audit",/^(\d+)/)??events.length,"Audit events"],[metric("Calendar",/(\d+) dates/),"Holidays"]];
   const hero=btn('data-open="health"',`<span class="ip-top"><i class="ip-pulse" data-warn="${!!attention||mode!=="Normal"}">${ic("health")}</i><span><b>${e(headline)}</b><small>${e((h["Last sync"]||"").replace(/^OK · /,"Synced ").split(" MYT")[0]||"View diagnostics")}</small></span>${ic("back")}</span><span class="ip-stats">${metrics.map(([n,k])=>`<span><b>${num(n)}</b>${k}</span>`).join("")}</span>`,"ip-hero");
@@ -168,6 +170,7 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
   root.insertBefore(alert,root.lastElementChild);
   const status=$("ipStatus");
   title.insertAdjacentHTML("beforebegin",btn('id="ipBack" aria-label="Back" hidden',ic("back")));
+  let perfOrigin="root";
   let current="root",pos=0,last,busy=false,dirty=false,origin="root",reviewPos=0;
   const review=sc.querySelector('[data-page="review"]');
   const labelFor=k=>{
@@ -215,6 +218,10 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
   }
   const go=(key,trigger)=>{
     if(current===key)return;
+    if(key==="performance"){
+      perfOrigin=current;
+      $("perfView").innerHTML=performanceView();
+    }
     const leaving=current==="review",back=key==="root";
     if(key==="review"){origin=current;reviewPos=sc.scrollTop}
     if(save)save.innerHTML=key==="review"?ic("done")+(sample?"Apply":"Save settings"):"Review changes";
@@ -225,10 +232,10 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
     title.innerHTML=back?heading:e(page.dataset.title);
     $("ipBack").hidden=back;
     sc.scrollTop=leaving?reviewPos:back?pos:0;
-    pageMotion(page,back||leaving);
+    pageMotion(page,back||leaving||key==="health"&&!trigger);
     (back?last:$("ipBack"))?.focus({preventScroll:true});
   };
-  const backPage=()=>go(current==="review"?origin:"root");
+  const backPage=()=>go(current==="review"?origin:current==="performance"?perfOrigin:"root");
   $("ipBack").onclick=backPage;
   let start;
   sc.addEventListener("touchstart",ev=>{const t=ev.touches[0];start=t.clientX-sc.getBoundingClientRect().left<32?[t.clientX,t.clientY]:null},{passive:true});

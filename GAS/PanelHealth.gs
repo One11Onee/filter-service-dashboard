@@ -20,7 +20,7 @@ function panel_(ss, code, R, G) {
     health[dataLabel] = "Check required sheet and column names";
   }
   try {
-    events = events_(ss, code).slice(-5000);
+    events = events_(ss, code, 5000);
     health["Audit"] = events.length + " Phase 2 events";
   } catch (e) {
     health["Audit"] = "Check _Audit_Log";

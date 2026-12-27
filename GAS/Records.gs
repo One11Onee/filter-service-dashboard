@@ -54,10 +54,17 @@ function dataset_(ss, code, issues = null) {
       "Missing " + h + " — check setup",
     );
   }
-  const rows = [];
+  const rows = [], idCol=headers.indexOf("Filter ID"), dates=new Map();
+  // Date formatting crosses the Apps Script service boundary. Cache per read only.
+  const dateValue=value=>{
+    if(!(value instanceof Date))return asDay_(value);
+    const stamp=value.getTime();
+    if(!dates.has(stamp))dates.set(stamp,asDay_(value));
+    return dates.get(stamp);
+  };
   raw.forEach((cells, i) => {
     if (!cells[cols.name]) return;
-    let id = text_(cells[headers.indexOf("Filter ID")]);
+    let id = text_(cells[idCol]);
     const invalid = !/^\d+$/.test(id) || index.has(id);
     if (invalid) {
       Domain.check(
@@ -69,14 +76,15 @@ function dataset_(ss, code, issues = null) {
     }
     index.set(id, layout ? layout.filterRows.get(id) : i + 2);
     const r = { id };
-    for (const k in cols) r[k] = text_(cells[cols[k]]);
+    for (const k in cols){
+      const v=cells[cols[k]];
+      r[k]=k==="last" || ((k==="contact"||k==="snooze") && v instanceof Date)
+        ?dateValue(v):text_(v);
+    }
     r.days = Number(r.days) || 0;
     r.notified = mark_(r.notified);
     r.usage = code === "GREEN" || mark_(r.usage);
     r.archived = r.archived.toUpperCase() === "ARCHIVED";
-    for (const k of ["contact", "snooze"])
-      if (cells[cols[k]] instanceof Date) r[k] = asDay_(cells[cols[k]]);
-    r.last = asDay_(cells[cols.last]);
     if (!/^\d+$/.test(r.cid)) {
       Domain.check(issues, "Check customer No. at row " + (i + 2));
       if (!invalid) issues.push(i + 2);
@@ -107,7 +115,7 @@ function cell_(sheetId, row, col, value, formula = false) {
     },
   };
 }
-function writeBatch_(ss, code, ops, ctx, batch) {
+function writeBatch_(ss, code, ops, ctx, batch, checkedSet = null) {
   const audit = ss.getSheetByName("_Audit_Log"),
     last = audit.getLastRow();
   Domain.check(
@@ -124,7 +132,7 @@ function writeBatch_(ss, code, ops, ctx, batch) {
       .findNext()
   )
     return { reload: true };
-  const set = dataset_(ss, code),
+  const set = checkedSet || dataset_(ss, code),
     { s, headers, cols, index } = set,
     sheetId = s.getSheetId();
   if (ops.some((op) => op.type === "reverse")) {
@@ -307,35 +315,26 @@ function writeBatch_(ss, code, ops, ctx, batch) {
     return { reload: true };
   return { delta: Array.from(delta.values()) };
 }
-function events_(ss, code) {
-  const audit = ss.getSheetByName("_Audit_Log");
-  const count = audit.getLastRow() - 1;
-  if (count < 1) return [];
-  // Read event metadata only, never carry customer names or before/after payloads into analytics.
-  const entries = audit.getRange(2, 11, count, 6).getValues();
-  const keys = audit.getRange(2, 1, count, 4).getValues();
-  return entries
-    .map((entry, i) => [
-      ...keys[i],
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      ...entry,
-    ])
-    .filter((r) => r[13])
-    .map((r) => ({
-      sheet: code,
-      time: String(r[0]),
-      actor: r[14] || r[1],
-      id: String(r[3]),
-      type: r[13],
-      source: r[11],
-      cid: String(r[12]),
-      batch: r[10],
-    }));
+function events_(ss, code, limit=Infinity, customer=null) {
+  const audit=ss.getSheetByName("_Audit_Log"), events=[];
+  let end=audit.getLastRow();
+  // Preserve exact latest-N semantics even with gaps and legacy audit rows.
+  // Fetch metadata only. Reports without a limit retain the complete history.
+  while(end>1 && events.length<limit){
+    const n=Math.min(end-1,limit===Infinity?end-1:Math.max(512,limit-events.length));
+    const start=end-n+1;
+    const entries=audit.getRange(start,11,n,6).getValues();
+    const keys=audit.getRange(start,1,n,4).getValues();
+    for(let i=n-1;i>=0 && events.length<limit;i--){
+      const [batch,source,cid,type,actor]=entries[i];
+      if(!type || (customer!==null && String(cid)!==customer))continue;
+      const [time,email,,id]=keys[i];
+      events.push({sheet:code,time:String(time),actor:actor||email,id:String(id),
+        type,source,cid:String(cid),batch});
+    }
+    end-=n;
+  }
+  return events.reverse();
 }
 function columnToLetter_(c) {
   let s = "";
