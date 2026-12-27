@@ -27,7 +27,8 @@ test("M3 long names, single rows, print and repeated group toggles", () => {
   check(render().includes('data-act="group"') && render().includes('data-act="note"'),"separate actions");
   const css=read("app/style.css");
   check(css.includes("grid-template-columns: 20px minmax(0, 1fr)")&&css.includes('.group-toggle-icon[aria-expanded="false"] svg'),"fixed column and rotation");
-  const source = read("app/interaction.js").replace(/^import .*$/gm,'').replaceAll("export ","");
+  const interaction=read("app/interaction.js");
+  const source = (read("app/motion.js")+"\n"+interaction.slice(interaction.indexOf("let ghost;"),interaction.indexOf("export function filters"))).replaceAll("export ","");
   const expand = Function("$","matchMedia","document",source+"\nreturn expand")(()=>({getBoundingClientRect:()=>({}),querySelectorAll:()=>[]}),()=>({matches:true}),{addEventListener(){}});
   const states = Array.from({length:2},()=>({classList:{toggle(key,val){this.closed=val}},querySelector(selector){check(selector===".group-toggle-icon","selector");return {setAttribute:(key,val)=>this.expanded=val}}}));
   for (const closed of [true,false,true,false]) {

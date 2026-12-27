@@ -26,7 +26,9 @@ const names = {
   OPTIONS_RED_FILTER: "Filter models and cycles",
   OPTIONS_GREEN_PLAN: "Green plans",
 };
-import { paths, closeAnimated } from "./transitions.js";
+import { closeAnimated } from "./transitions.js";
+import { glyph as ic } from "./icons.js";
+import { disclosure, setExpanded, pageMotion, reveal } from "./motion.js";
 
 let snapshot,pending,generation=0;
 function clearSettings(){generation++;snapshot=pending=null}
@@ -46,7 +48,7 @@ const csv=v=>String(v||"").split(",").map(x=>x.trim()).filter(Boolean);
 const num=v=>v==null?"—":Number(v).toLocaleString("en-US");
 const myt=v=>String(v??"").replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g,x=>
   new Date(x).toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"Asia/Kuala_Lumpur"})+" MYT");
-const ic=k=>`<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"><path d="${paths[k]}"/></svg>`;
+
 const btn=(a,label,c="")=>`<button type="button" class="${c}" ${a}>${label}</button>`;
 const info=(label,val)=>`<div class="ip-line"><span>${e(label)}</span><strong>${e(val)}</strong></div>`;
 const block=(title,body)=>body?`<section class="ip-block"><h4>${e(title)}</h4><div class="ip-list">${body}</div></section>`:"";
@@ -119,14 +121,14 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
   const preview=(label,html,id,kind)=>block(label,`<details><summary>Preview sample</summary><div data-preview="${kind}"></div></details>`+send(id,kind));
   page(a,"mail","Email Settings","mail","#167aff",beta?"IT only":sample?"Sample":"Delivery",
     block("Reminders",pick("DAILY_DISABLED","WEEKLY_ENABLED","WEEKLY_DAY","WEEKLY_TO"))+
-    (beta?note("TEST saves schedules without sending automatically."):"")+
+    (beta?note("TEST stores these preferences. Only manual sends are enabled."):"")+
     block("Delivery",mailInfo+pick("TO_EMAIL","CC_EMAILS","ENABLE_MS_GRAPH","TEST_RECIPIENT","MAIL_TEST"))+
     (beta?note("Manual sends use TEST records. Daily links open the protected dashboard."):"")+
     preview("Daily reminder",daily,"sample","daily")+preview("Weekly report",weekly,"week","weekly"),"graph recipients send preview inbox weekly report day schedule daily pause boss reminders");
   page(b,"general","General","panel","#737f93","",block("Saving & follow-up",pick("AUTOSAVE_SECONDS","HIGHLIGHT","SHEET_LABEL"))+block("Announcement",pick("NOTICE","NOTICE_START","NOTICE_END"))+block("Availability",pick("MODE")),"autosave notice announcement highlight mode maintenance delay");
   page(b,"calendar","Working calendar","date","#f45159","Selangor",fields.HOLIDAY_EXTRA!==undefined?
     block("Working week",info("Monday – Friday","Full day")+info("Saturday","Morning")+info("Public holidays",h.Calendar||"Not verified"))+
-    block("Exceptions",pick("HOLIDAY_EXTRA","WORK_EXTRA"))+`<details class="ip-raw"><summary>View CSV</summary><pre id="ipCSV"></pre></details>`:"","holiday workday saturday");
+    block("Exceptions",pick("HOLIDAY_EXTRA","WORK_EXTRA"))+`<details class="ip-raw"><summary>View CSV</summary><div><pre id="ipCSV"></pre></div></details>`:"","holiday workday saturday");
   page(b,"print","Print defaults","print","#008f83","",block("Include in printouts",pick("PRINT")),"pending replacement archived");
   page(b,"filters","Filter options","filter","#f18b18","",block("Cycles",pick("OPTIONS_CYCLES","OPTIONS_GREEN_PLAN"))+block("Models & days",pick("OPTIONS_RED_FILTER")),"models cycles");
   const roles=["IT","ADMIN_A","ADMIN_H","ADMIN_L","BOSS"];
@@ -134,10 +136,10 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
     const keys=Object.keys(fields).filter(k=>["NAME_"+role,"ROLE_"+role,"ACCESS_"+role+"_RED","ACCESS_"+role+"_GREEN"].includes(k.replace(/^SIM_/,"")));
     if(!keys.length)return "";
     const id=role.replaceAll("_"," ");
-    return `<details class="ip-person" data-role="${role}"><summary><b>${role==="IT"?"IT":role==="BOSS"?"B":role.at(-1)}</b><span>${id}<small></small></span><em></em>${ic("back")}</summary>${pick(...keys)}</details>`;
+    return `<details class="ip-person" data-role="${role}"><summary><b>${role==="IT"?"IT":role==="BOSS"?"B":role.at(-1)}</b><span>${id}<small></small></span><em></em>${ic("back")}</summary><div>${pick(...keys)}</div></details>`;
   }).join("");
   const people=block("Team",accounts);
-  page(b,"people","Users & permissions","users","#3679e5",beta?"Simulation":"",people?(beta?note("TEST roles do not change Cloudflare Access."):"")+people:"","admin access roles name");
+  page(b,"people","Users & permissions","users","#3679e5",beta?"Simulation":"",people?(beta?note("Simulated permissions · Only IT can sign in to TEST."):"")+people:"","admin access roles name");
   page(c,"usage","Usage","usage","#6159d8","",`<div class="ip-field"><label>Period<select id="period">${[7,30,90].map(n=>`<option value="${n}" ${n===30?"selected":""}>Last ${n} days</option>`).join("")}</select></label></div><div id="usage"></div>`,"activity statistics");
   page(c,"audit","Recent audit","history","#16a36c",num(events.length),events.length?table(["Time (MY)","Filter ID","Action","By","Source"],events.slice(-20).reverse().map(x=>[myt(x.time),x.id,x.type,x.actor,x.source])):note("No recorded events."),"log changes");
   page(c,"about","Data & version","archive","#74829a","v"+document.querySelector('meta[name=version]').content.split("-").pop(),
@@ -150,7 +152,7 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
   const home=hero+`<input id="ipSearch" type="search" placeholder="Search settings" aria-label="Search settings">`+
     [...groups].map(([group,items])=>block(group,items.join(""))).join("")+
     '<p id="ipEmpty" hidden>No matching settings</p>';
-  root.innerHTML=`<div class="ip-scroll"><div data-page="root">${home}</div><div data-page="health" data-title="Service health" hidden>${healthPage}</div>${sections.join("")}<div data-page="review" data-title="Review changes" hidden></div></div><footer><span role="status" id="ipStatus"></span>${locked?"":'<button type="submit" class="primary" disabled>'+ic("done")+(sample?"Apply to Sample":"Save settings")+"</button>"}</footer>`;
+  root.innerHTML=`<div class="ip-scroll"><div data-page="root">${home}</div><div data-page="health" data-title="Service health" hidden>${healthPage}</div>${sections.join("")}<div data-page="review" data-title="Review changes" hidden></div></div><footer hidden><span role="status" id="ipStatus"></span>${locked?"":'<button type="submit" class="primary" disabled>'+ic("done")+(sample?"Apply to Sample":"Save settings")+"</button>"}</footer>`;
 
   const sc=root.querySelector(".ip-scroll"),save=form.querySelector("[type=submit]"),alert=form.querySelector('[role=alert]');
   root.insertBefore(alert,root.lastElementChild);
@@ -169,13 +171,17 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
       `<div class="ip-delta"><b>${e(labelFor(k))}</b><del>${e(pretty(k,baseline[k]))}</del><strong>${e(pretty(k,v))}</strong></div>`).join(""));
   }
   for(const wrap of sc.querySelectorAll("[data-preview]")){
-    wrap.parentElement.ontoggle=()=>{
-      if(!wrap.parentElement.open||wrap.firstChild)return;
+    wrap.previousElementSibling.addEventListener("click",()=>{
+      if(wrap.firstChild)return;
       const frame=document.createElement("iframe");
       frame.className="mail-preview";frame.title=wrap.dataset.preview+" sample";frame.setAttribute("sandbox","");
       frame.srcdoc=wrap.dataset.preview==="daily"?daily:weekly;wrap.append(frame);
-    };
+    });
   }
+  sc.querySelectorAll("details").forEach(el=>{
+    if(!el.matches(".ip-person"))el.querySelector("summary").insertAdjacentHTML("beforeend",ic("back"));
+    disclosure(el);
+  });
   for(const seg of sc.querySelectorAll(".ip-seg")){
     const radios=[...seg.querySelectorAll("input")];
     let drag;
@@ -209,8 +215,7 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
     title.innerHTML=back?heading:e(page.dataset.title);
     $("ipBack").hidden=back;
     sc.scrollTop=leaving?reviewPos:back?pos:0;
-    if(!matchMedia("(prefers-reduced-motion: reduce)").matches)
-      page.animate([{opacity:.3,transform:`translateX(${back||leaving?-7:10}%)`},{opacity:1,transform:"none"}],{duration:230,easing:"cubic-bezier(.2,.8,.2,1)"});
+    pageMotion(page,back||leaving);
     (back?last:$("ipBack"))?.focus({preventScroll:true});
   };
   const backPage=()=>go(current==="review"?origin:"root");
@@ -275,7 +280,13 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
     status.textContent=locked?"Read only":dirty?`${n} unsaved change${n===1?"":"s"}`:"";
     status.classList.toggle("dirty",dirty);
     if(save)save.disabled=!dirty;
-    root.querySelector("footer").hidden=!dirty&&!locked;
+    const footer=root.querySelector("footer");
+    const showBar=dirty||locked;
+    if(showBar!==footer.hasAttribute("data-visible")){
+      footer.toggleAttribute("data-visible",showBar);
+      footer.hidden=false;
+      reveal(footer,showBar,"bar",()=>footer.hidden=!showBar);
+    }else if(!showBar&&!footer.getAnimations().length)footer.hidden=true;
     sc.querySelectorAll(".ip-send").forEach(x=>{x.disabled=dirty;x.title=dirty?"Save changes first":""});
     hint("print",csv(v.PRINT).length+" selected");
     hint("general",v.MODE==="Normal"?v.AUTOSAVE_SECONDS+" s":v.MODE);
@@ -312,7 +323,7 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
       go("calendar");alert.textContent="Add the selected date or clear it before saving.";date.focus();return;
     }
     const invalid=form.querySelector("input:invalid");
-    if(invalid?.closest(".ip-person"))invalid.closest(".ip-person").open=true;
+    if(invalid?.closest(".ip-person"))setExpanded(invalid.closest(".ip-person"),true);
     if(invalid){go(invalid.closest("[data-page]").dataset.page);invalid.reportValidity();return}
     const patch=diff(),base=Object.fromEntries(Object.keys(patch).map(k=>[k,fields[k]]));
     let written=false;

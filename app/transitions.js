@@ -1,34 +1,7 @@
-import { CHECK_PATH } from "./icons.js";
+import { paths, glyph } from "./icons.js";
 export function keyboardOrigin(){anchor=null}
 let anchor, returnGhost, fly;
 const quiet = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-export const paths = {
-  health: "M3 12h4l3-8 4 16 3-8h4",
-  usage: "M5 19v-6m7 6V5m7 14V9",
-  users:
-    "M13 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M2 20v-1c0-6 14-6 14 0v1M16 5a3 3 0 0 1 0 6m2 3c3 1 4 3 4 6",
-  filter: "M5 5h14l-5 7v6l-4 2v-8z",
-  mail: "M3 5h18v14H3zM3 6l9 7 9-7",
-  back: "M15 5l-7 7 7 7",
-  archive: "M3 4h18v4H3zM5 8v12h14V8M10 12h4",
-  add: "M12 4v16M4 12h16",
-  close: "M6 6l12 12M18 6L6 18",
-  done: CHECK_PATH,
-  clock: "M12 3a9 9 0 1 0 .01 0M12 7v5l4 2",
-  edit: "M4 20l1-5L17 3l4 4L9 19zM14 6l4 4",
-  date: "M4 6h16v15H4zM4 10h16M8 3v5M16 3v5M9 15l2 2 4-4",
-  panel:
-    "M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
-  history: "M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2",
-  print: "M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1",
-  select: CHECK_PATH,
-  remove: "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",
-  undo: "M9 5l-6 6 6 6M3 11h11q7 0 7 8",
-  fold: "M4 4h16v16H4zM4 10h16",
-  notice: "M12 3a9 9 0 1 0 .01 0M12 11v5m0-9v.3",
-  more: "M5 12h.2M12 12h.2M19 12h.2",
-  notify: "M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 2 4 0",
-};
 function decorate(el) {
   if (el.closest(".ip") || el.querySelector("svg")) return;
   if (el.matches("#tools summary")) {
@@ -37,12 +10,12 @@ function decorate(el) {
   }
   let k = el.dataset.symbol || el.dataset.next || el.dataset.act || el.id;
   let name = el.textContent.trim().toLowerCase();
-  let key = name.startsWith("it panel")
+  let key = el.matches("h3") && el.closest("form")?.querySelector(".action-sheet") ? "more" : name.startsWith("it panel")
     ? "panel"
     : name === "cancel"
       ? "close"
       : {
-          approve: "done",
+          approve: "done", archive:"remove", request:"flag",
           reject: "close",
           another: "add",
           filters: "panel",
@@ -68,22 +41,15 @@ function decorate(el) {
                   ? "done"
                   : "");
   if (!key || !Object.hasOwn(paths, key)) return;
-  if (k === "snooze") el.textContent = "Snooze";
+  if (k === "snooze" && !el.dataset.next) el.textContent = "Snooze";
   if (k === "close" || k === "more" || k === "another")
     el.textContent = k === "another" ? "Add Filter" : "";
-  el.insertAdjacentHTML(
-    "afterbegin",
-    '<svg class="glyph" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' +
-      (key === "more" ? 3.5 : 1.8) +
-      '" stroke-linecap="round" stroke-linejoin="round"><path d="' +
-      paths[key] +
-      '"/></svg>',
-  );
+  el.insertAdjacentHTML("afterbegin",glyph(key,"glyph"));
 }
 function enhance() {
   document
     .querySelectorAll(
-      "#modal h3,#modal button,#bulk button,#panel,#select,#printQuick,#tools summary,#tools button,#island button,[data-act=more],[data-act=group]",
+      "#modal h3,#modal button,#bulk button,#audit,#theme,#add,#refresh,#logout,#panel,#select,#printQuick,#tools summary,#tools button,#island button,[data-act=more],[data-act=group]",
     )
     .forEach(decorate);
 }

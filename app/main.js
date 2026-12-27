@@ -283,7 +283,7 @@ function show() {
   $("service").value = service;
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
-  $("user").title = "v2.0.0-beta.16";
+  $("user").title = "v2.0.0-beta.17";
   notice();
   redraw();
 }
@@ -792,7 +792,7 @@ function handlers() {
       if (k === "density") {
         const density = root.dataset.density;
         $("metrics").hidden = density === "hidden";
-        $("fold").textContent = density === "hidden" ? "Show KPIs" :
+        $("foldLabel").textContent = density === "hidden" ? "Show KPIs" :
           "KPI size · " + density;
         requestAnimationFrame(updateViewport);
       }

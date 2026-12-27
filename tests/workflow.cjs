@@ -65,8 +65,16 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   await esc();
   await click("#printQuick");await wait("#printCount");await p.mouse.click(6,6);
   assert.equal(await p.locator("#modal[open]").count(),0);
-  await click("#tools summary");await click("#print");await wait("#printCount");await esc();
+  await click("#tools summary");
+  if(process.env.SHOTS)await p.locator("#tools>div").screenshot({path:".test-build/menu.png",animations:"disabled"});
+  await click("#print");await wait("#printCount");await esc();
   console.log("Print shortcuts, backdrop and focus passed");
+  const more=p.locator("#grid [data-act=more]").first();
+  await more.focus();await more.press("Enter");await wait(".action-sheet");
+  if(process.env.SHOTS)await p.locator("#modal").screenshot({path:".test-build/actions.png",animations:"disabled"});
+  assert.equal(await p.locator(".action-sheet [data-next] svg").count(),5);
+  await click("[data-next=snooze]");await wait("[data-day]");
+  await click("#modal [data-symbol=back]");await wait(".action-sheet");await esc();
   await click(".group-label b");await expanded(false);
   await click(".group-parent-row [colspan]");await expanded(true);
   await p.locator(".group-toggle-icon").first().press("Space");await expanded(false);

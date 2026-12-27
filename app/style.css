@@ -1612,7 +1612,6 @@ dialog [role="alert"] {
   .group-parent-row:active td {
     background: color-mix(in srgb, var(--primary) 9%, var(--card));
   }
-  #tools[open] > div,
   .filter-bind-card:last-child {
     animation: arrive 0.19s var(--ease-ios);
   }
@@ -2423,7 +2422,7 @@ dialog.modal .ip .ip-seg input{min-height:0;padding:0}
 .ip .ip-person summary small{display:block;color:var(--ip-grey);overflow-wrap:anywhere}
 .ip .ip-person summary em{white-space:pre-line;color:var(--ip-grey);font:500 11px/1.65 system-ui;text-align:right}
 .ip .ip-person summary svg{transform:rotate(180deg);width:15px;color:var(--ip-grey);transition:transform .22s}
-.ip .ip-person[open] summary svg{transform:rotate(270deg)}
+.ip .ip-person[data-expanded=true] summary svg{transform:rotate(270deg)}
 .ip .ip-person .ip-field{padding:9px 0}
 .ip .ip-delta{padding:12px 15px;display:grid;gap:4px;overflow-wrap:anywhere}
 .ip .ip-delta del{color:var(--ip-grey);font-size:13px}
@@ -2449,3 +2448,24 @@ dialog.modal .ip .ip-seg input{min-height:0;padding:0}
 #modal .ip .ip-seg input{margin:0}
 #island button{color:color-mix(in srgb,var(--primary) 75%,var(--island-text))}
 #modal .ip footer button:disabled{opacity:.65}
+
+/* Shared menu groups, from the workspace popover to individual filter actions. */
+#tools[open]>div{width:min(230px,85vw);padding:7px;border-radius:17px;transform-origin:top right;box-shadow:0 12px 36px #0002,0 2px 8px #0001}
+.action-set h4,.action-context{margin:0;padding:7px 11px;color:var(--muted);font-size:11px;letter-spacing:.035em;text-transform:uppercase;font-weight:600}
+.action-context{text-transform:none;font-size:14px;letter-spacing:0;padding:0 0 12px;overflow-wrap:anywhere}
+.action-set+.action-set{border-top:1px solid var(--border);padding-top:5px;margin-top:5px}
+#tools .action-set button,dialog .action-set button.menu{width:100%;margin:0;display:flex;align-items:center;justify-content:flex-start;gap:11px;background:none;box-shadow:none;color:var(--text);min-height:39px;height:auto;padding:9px 11px;border:0;border-radius:10px;font-size:14px;font-weight:500}
+.action-set button .glyph{width:17px;height:17px;margin:0;flex:none;color:var(--muted)}
+.action-set kbd{margin-left:auto;font:12px system-ui;color:var(--muted)}
+dialog.modal:has(.action-sheet){max-width:min(396px,94vw);border-radius:21px}
+dialog .action-set.featured button .glyph,#tools .action-set:first-child .glyph{color:var(--primary)}
+dialog .action-set.destructive button.menu,dialog .action-set.destructive button.menu svg,dialog .action-set button[data-next=approve]{color:var(--danger-text)}
+#tools .action-set button:hover,dialog .action-set button.menu:hover{background:color-mix(in srgb,currentColor 7%,transparent)}
+#tools .action-set button:active,dialog .action-set button.menu:active{transform:scale(.98)}
+.ip details>div{overflow:clip}
+#modal .ip details:not(.ip-person) summary{display:flex;justify-content:space-between;align-items:center;list-style:none;min-height:26px}
+.ip details summary::-webkit-details-marker{display:none}
+.ip details:not(.ip-person) summary svg{width:15px;transform:rotate(180deg);transition:transform .22s;color:var(--ip-grey)}
+.ip details:not(.ip-person)[data-expanded=true] summary svg{transform:rotate(270deg)}
+.ip footer{transform-origin:center bottom}
+@media(prefers-reduced-motion:reduce){.ip details summary svg{transition:none!important}}

@@ -1,11 +1,8 @@
 import { $, esc } from "./store.js";
 import { CHEVRON_SVG } from "./icons.js";
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-const ease = "cubic-bezier(.22,.8,.2,1)";
-export function motion(node, frames, ms = 220) {
-  if (!node || reduced.matches) return;
-  return node.animate(frames, { duration: ms, easing: ease });
-}
+import { motion, reduced, disclosure, setExpanded } from "./motion.js";
+export {motion};
+disclosure($("tools"),true);
 // Only reposition groups visible near the viewport. Take all measurements before animating.
 let ghost;
 function fadingRows(body, viewport) {
@@ -232,12 +229,12 @@ function closeMenus() {
 }
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".multi-select")) closeMenus();
-  if (!e.target.closest("summary")) $("tools").open = false;
+  if (!e.target.closest("summary")) setExpanded($("tools"),false);
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     closeMenus();
-    $("tools").open = false;
+    setExpanded($("tools"),false);
   }
   if (
     ["Enter", " "].includes(e.key) &&

@@ -144,15 +144,16 @@ export function actionMenu(r, p, act) {
     });
   else if (p.senior || p.role === "ADMIN_L") actions.archive = "Archive filter";
   else if (p.role === "ADMIN_A") actions.request = "Request deletion";
-  dialog(
-    r.name,
-    Object.entries(actions)
-      .map(
-        ([k, v]) =>
-          '<button class="menu" data-next="' + k + '">' + v + "</button>",
-      )
-      .join(""),
-  );
+  const section=(title,keys,tone="")=>{
+    const buttons=keys.filter(k=>actions[k]).map(k=>
+      '<button type="button" class="menu" data-next="'+k+'">'+e(actions[k])+'</button>').join("");
+    return buttons?'<section class="action-set '+tone+'"><h4>'+title+'</h4>'+buttons+'</section>':"";
+  };
+  dialog(r.name,'<div class="action-sheet"><div class="action-context">'+e(r.item)+' · #'+e(r.id)+'</div>'+
+    section("Follow-up",["snooze","date"],"featured")+
+    section("Record",["history","edit"])+
+    section("Deletion request",["reject","approve"])+
+    section("Manage",["archive","request"],"destructive")+"</div>");
   $("modal")
     .querySelectorAll("[data-next]")
     .forEach(

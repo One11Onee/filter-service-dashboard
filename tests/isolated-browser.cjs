@@ -48,12 +48,29 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   };
   await p.emulateMedia({colorScheme:"dark"});
   await snap("overview");
+  // Every setting offered by the TEST server must have an editor in the form.
+  const keys=Object.keys(run("settings").fields);
+  assert.equal(keys.length,31);
+  for(const k of keys) {
+    const selector=k==="PRINT"?"[name=print0]":k==="OPTIONS_RED_FILTER"?"#modelsEdit":"[name="+k+"]";
+    assert.ok(await p.locator("#ip "+selector).count(),k);
+  }
   await p.click("[data-open=health]");
   await snap("health");
   await p.click("#ipBack");
   await p.click("[data-open=mail]");
   assert.equal(await p.locator(".ip-send:visible").count(),2);
   await snap("delivery");
+  const preview=p.locator("details:has([data-preview=daily])");
+  await preview.locator("summary").click();
+  await preview.locator("iframe").waitFor();
+  await preview.locator("summary").press("Enter");
+  await preview.locator("summary").press("Enter");
+  await p.waitForTimeout(300);
+  assert.equal(await preview.locator("iframe:visible").count(),1);
+  await preview.locator("summary").click();
+  await preview.locator("iframe").waitFor({state:"hidden"});
+  assert.equal(requests.includes("report"),false);
   if(process.env.SHOTS)assert.match(await p.locator("[data-page=mail]").innerText(),/17:33 MYT/);
   assert.equal(await p.locator("#ipTheme").count(),0);
   await p.click("[name=DAILY_DISABLED]");
@@ -72,6 +89,10 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   await date.locator("[type=date]").fill("2027-02-19");
   await date.locator("[data-adddate]").click();
   assert.ok((await date.innerText()).includes("2027-02-19"));
+  await p.click(".ip-raw summary");
+  await p.locator("#ipCSV").waitFor();
+  await p.click(".ip-raw summary");
+  await p.locator("#ipCSV").waitFor({state:"hidden"});
   await snap("dates");
   await p.click("#ipBack");
   await p.click("[data-open=print]");
@@ -106,7 +127,7 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   await p.click('dialog [type=submit]');
   assert.equal(requests.includes("configure"),false);
 
-  await p.fill('[name=AUTOSAVE_SECONDS]',"1");
+  await p.fill('[name=AUTOSAVE_SECONDS]',"4");
   await p.fill('[name=NOTICE]',"QA only");
   await snap("general");
   p.on("dialog", d=>d.accept());
@@ -122,7 +143,7 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   await p.locator("#notice").getByText("Got it").click();
   await p.reload();await notify.waitFor();
   assert.equal(await p.locator("#notice").isVisible(),false);
-  assert.equal(run("settings").fields.AUTOSAVE_SECONDS,"1");
+  assert.equal(run("settings").fields.AUTOSAVE_SECONDS,"4");
   const saved=run("settings").fields;
   assert.equal(saved.SIM_NAME_ADMIN_A,"Sample administrator");
   assert.equal(saved.SIM_ACCESS_ADMIN_A_RED,"View");
@@ -142,18 +163,23 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   await p.locator(".action-feedback").first().waitFor({state:"attached",timeout:1500});
   assert.equal(await p.locator("#grid [data-act=archive]").count(),count-1);
   await p.click("#island button");
-  await trash.waitFor();
+  await p.waitForFunction(n=>document.querySelectorAll("#grid [data-act=archive]").length===n,count);
   assert.equal(await p.locator("#grid [data-act=archive]").count(),count);
   await p.click("#grid [data-act=confirm]");
   await p.click("#island button");
+  await p.locator("#sync").waitFor({state:"hidden"});
   await notify.click();
   await p.locator("#island button").click();
+  await p.locator("#sync").waitFor({state:"hidden"});
   assert.equal(data._Audit_Log.length,2);
   await notify.click();
   await p.getByText(/All changes saved/).waitFor();
   assert.equal(data._Audit_Log.length,3);
+  const reversal=p.waitForResponse(res=>res.url().endsWith("/api")&&
+    res.request().postDataJSON().ops?.some(op=>op.type==="reverse"));
   await p.locator("#island button").click();
-  await p.waitForFunction(()=>!document.querySelector("#sync").offsetHeight);
+  assert.equal((await reversal).status(),200);
+  await p.locator("#sync").waitFor({state:"hidden"});
   assert.equal(data._Audit_Log.length,4);
   offline=true;
   await notify.click();

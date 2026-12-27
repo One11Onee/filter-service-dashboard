@@ -34,6 +34,8 @@ const server = [
   ...(split ? ["const TEST_SPLIT_BUILD = true;", gas("Split")] : []),
   gas("Domain"),
   gas("Records"),
+  gas("SettingsSchema"),
+  gas("PanelHealth"),
   gas("Settings"),
   gas("webApp").split("function getTargetSpreadsheet_")[0],
   fn(gas("webApp"), "inCsv_"),
