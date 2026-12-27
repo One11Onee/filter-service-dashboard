@@ -55,10 +55,15 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   assert.equal(await p.locator(".ip-send:visible").count(),2);
   await snap("delivery");
   if(process.env.SHOTS)assert.match(await p.locator("[data-page=mail]").innerText(),/17:33 MYT/);
-  await p.click("#ipBack");
+  assert.equal(await p.locator("#ipTheme").count(),0);
   await p.click("[name=DAILY_DISABLED]");
-  await p.click("[data-open=weekly]");
   await p.click("[name=WEEKLY_ENABLED]");
+  const weekday=p.locator("[data-page=mail] .ip-seg");
+  const bounds=await weekday.boundingBox();
+  const point=i=>[bounds.x+bounds.width*(i+.5)/6,bounds.y+bounds.height/2];
+  await p.mouse.move(...point(0));await p.mouse.down();
+  await p.mouse.move(...point(2),{steps:7});await p.mouse.up();
+  assert.equal(await weekday.locator(":checked").inputValue(),"3");
   await p.getByText("Thu",{exact:true}).click();
   await snap("weekly");
   await p.click("#ipBack");
@@ -82,6 +87,12 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   for(const id of ["people","usage","filters","health","audit","about"]){
     await p.click("[data-open="+id+"]");
     await p.waitForTimeout(330);
+    if(id==="people"){
+      await p.click('[data-role=ADMIN_A] summary');
+      await p.fill('[name=SIM_NAME_ADMIN_A]',"Sample administrator");
+      await p.locator('[data-role=ADMIN_A] .ip-seg').first().getByText("View",{exact:true}).click();
+      await snap("permissions");
+    }
     assert.ok(await p.locator(".ip-scroll").evaluate(x=>x.scrollWidth<=x.clientWidth+1),id);
     await p.click("#ipBack");
   }
@@ -100,11 +111,21 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   await snap("general");
   p.on("dialog", d=>d.accept());
   await p.click("dialog [type=submit]");
+  await p.locator('[data-page=review]:visible').waitFor();
+  assert.equal(requests.includes("configure"),false);
+  assert.match(await p.locator('[data-page=review]').innerText(),/Sample administrator/);
+  await snap("review");
+  await p.keyboard.press("Escape");
+  await p.locator('[data-page=general]:visible').waitFor();
+  await p.click("dialog [type=submit]");
+  await p.click("dialog [type=submit]");
   await p.locator("#notice").getByText("Got it").click();
   await p.reload();await notify.waitFor();
   assert.equal(await p.locator("#notice").isVisible(),false);
   assert.equal(run("settings").fields.AUTOSAVE_SECONDS,"1");
   const saved=run("settings").fields;
+  assert.equal(saved.SIM_NAME_ADMIN_A,"Sample administrator");
+  assert.equal(saved.SIM_ACCESS_ADMIN_A_RED,"View");
   assert.equal(saved.PRINT,"0,1,2");
   assert.equal(saved.WEEKLY_DAY,"4");
   assert.equal(saved.DAILY_DISABLED,"TRUE");

@@ -61,7 +61,7 @@ function control(k,v){
   if(k==="PRINT")return statuses.map((s,i)=>`<label class="ip-line ip-print"><i style="background:${["#fa5353","#ffa31a","#28bf70","#8794ab"][i]}"></i>${s}<input type="checkbox" name="print${i}" ${csv(v).includes(String(i))?"checked":""}></label>`).join("");
   if(k==="MODE"||bare.startsWith("ACCESS_")||k==="WEEKLY_DAY"){
     const vals=k==="MODE"?["Normal","Read Only","Maintenance"]:k==="WEEKLY_DAY"?days:["None","View","Edit"];
-    return `<div class="ip-field">${e(label)}<div role="group" aria-label="${e(label)}" class="ip-seg">${vals.map((text,i)=>{
+    return `<div class="ip-field">${e(label)}<div role="group" aria-label="${e(label)}" class="ip-seg" style="--n:${vals.length};--idx:${Math.max(0,k==="WEEKLY_DAY"?Number(v)-1:vals.indexOf(v))}"><i aria-hidden="true"></i>${vals.map((text,i)=>{
       const key=k==="WEEKLY_DAY"?String(i+1):text;
       return `<label><input type="radio" name="${k}" value="${key}" ${key===v?"checked":""}><span>${text}</span></label>`;
     }).join("")}</div></div>`;
@@ -116,12 +116,13 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
   const mailInfo=info("Mode",beta?(data.testDelivery?"Manual · IT only":"Disabled"):sample?"Preview only":"Configured service")+
     info("Recipient",address||"Not set")+(beta?info("Route","Microsoft Graph → Google")+info("Graph",String(h.Graph||"Not connected").split(" · ")[0])+info("Last result",myt(h.Email)):"");
   const send=(id,type)=>canSend?btn(`id="${id}"`,ic("mail")+`Send ${beta?"TEST":"test"} ${type}`,"ip-send"):"";
-  const preview=(label,html,id,kind)=>block(label,`<details><summary>Preview sample</summary><iframe sandbox loading="lazy" title="${label}" class="mail-preview" srcdoc="${e(html)}"></iframe></details>`+send(id,kind));
+  const preview=(label,html,id,kind)=>block(label,`<details><summary>Preview sample</summary><div data-preview="${kind}"></div></details>`+send(id,kind));
   page(a,"mail","Email Settings","mail","#167aff",beta?"IT only":sample?"Sample":"Delivery",
+    block("Reminders",pick("DAILY_DISABLED","WEEKLY_ENABLED","WEEKLY_DAY","WEEKLY_TO"))+
+    (beta?note("TEST saves schedules without sending automatically."):"")+
     block("Delivery",mailInfo+pick("TO_EMAIL","CC_EMAILS","ENABLE_MS_GRAPH","TEST_RECIPIENT","MAIL_TEST"))+
     (beta?note("Manual sends use TEST records. Daily links open the protected dashboard."):"")+
-    preview("Daily reminder",daily,"sample","daily")+preview("Weekly report",weekly,"week","weekly"),"graph recipients send preview inbox");
-  page(a,"weekly","Weekly report","usage","#8254ec","",block("Schedule",pick("WEEKLY_ENABLED","WEEKLY_DAY","WEEKLY_TO")),"schedule boss");
+    preview("Daily reminder",daily,"sample","daily")+preview("Weekly report",weekly,"week","weekly"),"graph recipients send preview inbox weekly report day schedule daily pause boss reminders");
   page(b,"general","General","panel","#737f93","",block("Saving & follow-up",pick("AUTOSAVE_SECONDS","HIGHLIGHT","SHEET_LABEL"))+block("Announcement",pick("NOTICE","NOTICE_START","NOTICE_END"))+block("Availability",pick("MODE")),"autosave notice announcement highlight mode maintenance delay");
   page(b,"calendar","Working calendar","date","#f45159","Selangor",fields.HOLIDAY_EXTRA!==undefined?
     block("Working week",info("Monday – Friday","Full day")+info("Saturday","Morning")+info("Public holidays",h.Calendar||"Not verified"))+
@@ -129,7 +130,13 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
   page(b,"print","Print defaults","print","#008f83","",block("Include in printouts",pick("PRINT")),"pending replacement archived");
   page(b,"filters","Filter options","filter","#f18b18","",block("Cycles",pick("OPTIONS_CYCLES","OPTIONS_GREEN_PLAN"))+block("Models & days",pick("OPTIONS_RED_FILTER")),"models cycles");
   const roles=["IT","ADMIN_A","ADMIN_H","ADMIN_L","BOSS"];
-  const people=roles.map(role=>block(role.replaceAll("_"," "),Object.keys(fields).filter(k=>/^(SIM_)?(NAME_|ROLE_|ACCESS_)/.test(k)&&k.includes("_"+role)).map(k=>pick(k)).join(""))).join("");
+  const accounts=roles.map(role=>{
+    const keys=Object.keys(fields).filter(k=>["NAME_"+role,"ROLE_"+role,"ACCESS_"+role+"_RED","ACCESS_"+role+"_GREEN"].includes(k.replace(/^SIM_/,"")));
+    if(!keys.length)return "";
+    const id=role.replaceAll("_"," ");
+    return `<details class="ip-person" data-role="${role}"><summary><b>${role==="IT"?"IT":role==="BOSS"?"B":role.at(-1)}</b><span>${id}<small></small></span><em></em>${ic("back")}</summary>${pick(...keys)}</details>`;
+  }).join("");
+  const people=block("Team",accounts);
   page(b,"people","Users & permissions","users","#3679e5",beta?"Simulation":"",people?(beta?note("TEST roles do not change Cloudflare Access."):"")+people:"","admin access roles name");
   page(c,"usage","Usage","usage","#6159d8","",`<div class="ip-field"><label>Period<select id="period">${[7,30,90].map(n=>`<option value="${n}" ${n===30?"selected":""}>Last ${n} days</option>`).join("")}</select></label></div><div id="usage"></div>`,"activity statistics");
   page(c,"audit","Recent audit","history","#16a36c",num(events.length),events.length?table(["Time (MY)","Filter ID","Action","By","Source"],events.slice(-20).reverse().map(x=>[myt(x.time),x.id,x.type,x.actor,x.source])):note("No recorded events."),"log changes");
@@ -141,37 +148,76 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
   const metrics=[[metric("Customers / Filters",/^(\d+)/)??metric("Sheet 1",/^(\d+)/),"Filters"],[metric("Audit",/^(\d+)/)??events.length,"Audit events"],[metric("Calendar",/(\d+) dates/),"Holidays"]];
   const hero=btn('data-open="health"',`<span class="ip-top"><i class="ip-pulse" data-warn="${!!attention||mode!=="Normal"}">${ic("health")}</i><span><b>${e(headline)}</b><small>${e((h["Last sync"]||"").replace(/^OK · /,"Synced ").split(" MYT")[0]||"View diagnostics")}</small></span>${ic("back")}</span><span class="ip-stats">${metrics.map(([n,k])=>`<span><b>${num(n)}</b>${k}</span>`).join("")}</span>`,"ip-hero");
   const home=hero+`<input id="ipSearch" type="search" placeholder="Search settings" aria-label="Search settings">`+
-    [...groups].map(([group,items])=>block(group,items.join("")+(group===a?pick("DAILY_DISABLED"):""))+(group===a&&beta?note("Schedules are saved in TEST. Automatic delivery is off."):"")).join("")+
+    [...groups].map(([group,items])=>block(group,items.join(""))).join("")+
     '<p id="ipEmpty" hidden>No matching settings</p>';
-  root.innerHTML=`<div class="ip-scroll"><div data-page="root">${home}</div><div data-page="health" data-title="Service health" hidden>${healthPage}</div>${sections.join("")}</div><footer><span role="status" id="ipStatus"></span>${locked?"":'<button type="submit" class="primary" disabled>'+ic("done")+(sample?"Apply to Sample":"Save settings")+"</button>"}</footer>`;
+  root.innerHTML=`<div class="ip-scroll"><div data-page="root">${home}</div><div data-page="health" data-title="Service health" hidden>${healthPage}</div>${sections.join("")}<div data-page="review" data-title="Review changes" hidden></div></div><footer><span role="status" id="ipStatus"></span>${locked?"":'<button type="submit" class="primary" disabled>'+ic("done")+(sample?"Apply to Sample":"Save settings")+"</button>"}</footer>`;
 
   const sc=root.querySelector(".ip-scroll"),save=form.querySelector("[type=submit]"),alert=form.querySelector('[role=alert]');
   root.insertBefore(alert,root.lastElementChild);
   const status=$("ipStatus");
   title.insertAdjacentHTML("beforebegin",btn('id="ipBack" aria-label="Back" hidden',ic("back")));
-  title.insertAdjacentHTML("afterend",btn('id="ipTheme" aria-label="Switch theme"',ic("clock")));
-  const theme=()=>{$("ipTheme").innerHTML=`<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/><path fill="currentColor" d="M12 3a9 9 0 0 0 0 18z"/></svg>${e($("themeText").textContent)}`};
-  theme();
-  $("ipTheme").onclick=()=>{$("theme").onclick();theme()};
-  let current="root",pos=0,last,busy=false,dirty=false;
+  let current="root",pos=0,last,busy=false,dirty=false,origin="root",reviewPos=0;
+  const review=sc.querySelector('[data-page="review"]');
+  const labelFor=k=>{
+    const role=roles.find(r=>k.endsWith("_"+r)||k.includes("_"+r+"_"));
+    return names[k] || (role?role.replaceAll("_"," ")+" · "+(k.includes("ACCESS_")?k.split("_").pop():k.includes("NAME_")?"Name":"Email"):k);
+  };
+  const pretty=(k,v)=>k==="PRINT"?csv(v).map(i=>statuses[i]).join(", "):
+    k==="WEEKLY_DAY"?days[+v-1]||"—":v==="TRUE"?"On":v==="FALSE"?"Off":v||"—";
+  function renderReview(patch){
+    review.innerHTML=block("Before and after",Object.entries(patch).map(([k,v])=>
+      `<div class="ip-delta"><b>${e(labelFor(k))}</b><del>${e(pretty(k,baseline[k]))}</del><strong>${e(pretty(k,v))}</strong></div>`).join(""));
+  }
+  for(const wrap of sc.querySelectorAll("[data-preview]")){
+    wrap.parentElement.ontoggle=()=>{
+      if(!wrap.parentElement.open||wrap.firstChild)return;
+      const frame=document.createElement("iframe");
+      frame.className="mail-preview";frame.title=wrap.dataset.preview+" sample";frame.setAttribute("sandbox","");
+      frame.srcdoc=wrap.dataset.preview==="daily"?daily:weekly;wrap.append(frame);
+    };
+  }
+  for(const seg of sc.querySelectorAll(".ip-seg")){
+    const radios=[...seg.querySelectorAll("input")];
+    let drag;
+    const index=ev=>Math.max(0,Math.min(radios.length-1,Math.floor((ev.clientX-drag.left)*radios.length/drag.width)));
+    seg.onpointerdown=ev=>{
+      if(ev.button||!ev.isPrimary||radios[0].disabled)return;
+      drag={...seg.getBoundingClientRect().toJSON(),x0:ev.clientX,id:ev.pointerId};
+    };
+    seg.onpointermove=ev=>{
+      if(drag?.id!==ev.pointerId||(!drag.active&&Math.abs(ev.clientX-drag.x0)<5))return;
+      if(!drag.active){drag.active=true;seg.setPointerCapture(ev.pointerId)}
+      seg.style.setProperty("--idx",index(ev));
+    };
+    seg.onpointerup=ev=>{
+      if(drag?.id!==ev.pointerId)return;
+      if(drag.active){const radio=radios[index(ev)];radio.focus({preventScroll:true});radio.click()}
+      drag=null;
+    };
+    seg.onpointercancel=()=>{drag=null;seg.style.setProperty("--idx",Math.max(0,radios.findIndex(r=>r.checked)))};
+    seg.onchange=ev=>seg.style.setProperty("--idx",radios.indexOf(ev.target));
+  }
   const go=(key,trigger)=>{
     if(current===key)return;
-    const back=key==="root";
-    if(current==="root"){pos=sc.scrollTop;last=trigger}
+    const leaving=current==="review",back=key==="root";
+    if(key==="review"){origin=current;reviewPos=sc.scrollTop}
+    if(save)save.innerHTML=key==="review"?ic("done")+(sample?"Apply":"Save settings"):"Review changes";
+    if(current==="root"&&key!=="review"){pos=sc.scrollTop;last=trigger}
     current=key;
     for(const el of sc.querySelectorAll("[data-page]"))el.hidden=el.dataset.page!==key;
     const page=sc.querySelector(`[data-page="${key}"]`);
     title.innerHTML=back?heading:e(page.dataset.title);
     $("ipBack").hidden=back;
-    sc.scrollTop=back?pos:0;
+    sc.scrollTop=leaving?reviewPos:back?pos:0;
     if(!matchMedia("(prefers-reduced-motion: reduce)").matches)
-      page.animate([{opacity:.3,transform:`translateX(${back?-22:36}%)`},{opacity:1,transform:"none"}],{duration:285,easing:"cubic-bezier(.2,.8,.2,1)"});
+      page.animate([{opacity:.3,transform:`translateX(${back||leaving?-7:10}%)`},{opacity:1,transform:"none"}],{duration:230,easing:"cubic-bezier(.2,.8,.2,1)"});
     (back?last:$("ipBack"))?.focus({preventScroll:true});
   };
-  $("ipBack").onclick=()=>go("root");
+  const backPage=()=>go(current==="review"?origin:"root");
+  $("ipBack").onclick=backPage;
   let start;
   sc.addEventListener("touchstart",ev=>{const t=ev.touches[0];start=t.clientX-sc.getBoundingClientRect().left<32?[t.clientX,t.clientY]:null},{passive:true});
-  sc.addEventListener("touchend",ev=>{const t=ev.changedTouches[0];if(start&&t.clientX-start[0]>65&&Math.abs(t.clientY-start[1])<36)go("root");start=null},{passive:true});
+  sc.addEventListener("touchend",ev=>{const t=ev.changedTouches[0];if(start&&t.clientX-start[0]>65&&Math.abs(t.clientY-start[1])<36)backPage();start=null},{passive:true});
   for(const el of sc.querySelectorAll("[data-open]"))el.onclick=()=>go(el.dataset.open,el);
   $("ipSearch").oninput=ev=>{
     const q=ev.target.value.toLowerCase().trim();
@@ -223,7 +269,7 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
   function update(){
     if(busy)return;
     alert.textContent="";
-    const v=values(),n=Object.keys(diff()).length;
+    const v=values(),n=Object.keys(v).filter(k=>v[k]!==baseline[k]).length;
     dirty=n>0;
     root.toggleAttribute("data-unsaved",dirty);
     status.textContent=locked?"Read only":dirty?`${n} unsaved change${n===1?"":"s"}`:"";
@@ -235,15 +281,21 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
     hint("general",v.MODE==="Normal"?v.AUTOSAVE_SECONDS+" s":v.MODE);
     const count=csv(v.OPTIONS_RED_FILTER).length;
     hint("filters",count?num(count)+(count===1?" model":" models"):"Default");
-    hint("weekly",v.WEEKLY_ENABLED==="TRUE"?days[Number(v.WEEKLY_DAY)-1]:"Off");
+    hint("mail",[v.DAILY_DISABLED==="TRUE"?"Paused":"Daily",v.WEEKLY_ENABLED==="TRUE"?days[Number(v.WEEKLY_DAY)-1]:null].filter(Boolean).join(" · "));
+    for(const person of sc.querySelectorAll(".ip-person")){
+      const role=person.dataset.role,prefix=beta&&role!=="IT"?"SIM_":"";
+      const read=k=>v[prefix+k]||"";
+      person.querySelector("small").textContent=read("NAME_"+role)||read("ROLE_"+role)||"";
+      person.querySelector("em").textContent=role==="IT"?"Owner":["RED","GREEN"].map(s=>s+"  "+(read("ACCESS_"+role+"_"+s)||"None")).join("\n");
+    }
     hint("usage",$("period").value+" days");
   }
   const dismiss=()=>{if(!busy&&(!dirty||confirm("Discard unsaved changes?")))close()};
   $("close").onclick=dismiss;
-  d.oncancel=ev=>{ev.preventDefault();if(current!=="root")go("root");else dismiss()};
+  d.oncancel=ev=>{ev.preventDefault();if(current!=="root")backPage();else dismiss()};
   d.onclick=ev=>{if(ev.target===d)dismiss()};
   form.oninput=update;
-  form.onchange=update;
+  form.onchange=ev=>{if(!ev.target.matches("input"))update()};
   form.onkeydown=ev=>{
     if(ev.key==="Enter"&&ev.target.matches("input")){
       ev.preventDefault();
@@ -253,13 +305,14 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
   form.noValidate=true;
   form.onsubmit=async ev=>{
     ev.preventDefault();
-    if(!dirty||busy||locked)return;
+    if(!dirty||busy||locked||save.disabled)return;
     if(gen!==generation){alert.textContent="Session changed. Reopen settings.";return}
     const loose=sc.querySelectorAll("[data-calendar] input[type=date]");
     for(const date of loose)if(date.value){
       go("calendar");alert.textContent="Add the selected date or clear it before saving.";date.focus();return;
     }
     const invalid=form.querySelector("input:invalid");
+    if(invalid?.closest(".ip-person"))invalid.closest(".ip-person").open=true;
     if(invalid){go(invalid.closest("[data-page]").dataset.page);invalid.reportValidity();return}
     const patch=diff(),base=Object.fromEntries(Object.keys(patch).map(k=>[k,fields[k]]));
     let written=false;
@@ -267,6 +320,13 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
       if("PRINT" in fields && "AUTOSAVE_SECONDS" in fields)D.validateSettings({...fields,...patch});
       if(patch.OPTIONS_CYCLES&&!csv(patch.OPTIONS_CYCLES).every(n=>/^\d+$/.test(n)&&+n>0&&+n<=36500))throw Error("Enter cycles in days, separated by commas.");
       if(Object.entries(patch).some(([k,v])=>/^(SIM_ROLE_|ROLE_|TO_EMAIL|CC_EMAILS|WEEKLY_TO|TEST_RECIPIENT)/.test(k)&&csv(v).some(s=>!/^\S+@[^@\s]+\.[^@\s]+$/.test(s))))throw Error("Check the email addresses.");
+      if(current!=="review"){
+        renderReview(patch);go("review");
+        // Prevent the second click of a double-click from committing unseen changes.
+        save.disabled=true;
+        setTimeout(()=>{if(alive()&&!busy)save.disabled=!dirty},350);
+        return;
+      }
       if(patch.MODE&&patch.MODE!=="Normal"&&!confirm("Switch to "+patch.MODE+"?"))return;
       busy=true;sc.inert=true;save.disabled=true;status.textContent="Saving…";snapshot=null;
       await request("configure",{patch,base});
@@ -288,6 +348,7 @@ export async function panel(request,refresh,code,beta=false,sessionHealth={},ide
     }finally{busy=false;sc.inert=written;save.disabled=!dirty}
   };
   if(locked)sc.querySelectorAll("[name],#newModel,[data-drop],[data-adddate],[data-remove]").forEach(x=>x.disabled=true);
+  if(save)save.textContent="Review changes";
   update();
   $("period").onchange = () => {
     const period = events.filter(

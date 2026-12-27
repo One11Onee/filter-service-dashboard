@@ -299,7 +299,7 @@ export function rowFeedback(ops) {
       badge.setAttribute("aria-hidden","true");
       badge.className = "action-feedback";
       Object.assign(badge.style,{left:box.left+"px",top:box.top+"px",width:box.width+"px",height:box.height+"px",background:color});
-      badge.append(btn.querySelector("svg")?.cloneNode(true) || document.createTextNode("✓"));
+      badge.append(btn.querySelector("svg")?.cloneNode(true) || document.createTextNode(""));
       document.body.append(badge);
       const a = motion(badge, type==="archive" ?
         [{transform:"scale(1)"},{transform:"translateY(-5px) rotate(-12deg) scale(1.12)",offset:.45},{transform:"translateY(8px) scale(.25)",opacity:0}] :

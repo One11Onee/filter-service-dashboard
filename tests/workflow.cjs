@@ -1,0 +1,108 @@
+// Run node beta-src/build.cjs first. Route all requests locally, including the backend.
+const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require("node:assert/strict");
+(async()=>{
+ const {fixture}=await import("./split-fixture.mjs");
+ const {run,data,calls}=fixture(true);
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||"C:/Program Files/Google/Chrome/Application/chrome.exe",headless:true});
+ try {
+  const p=await browser.newPage({viewport:{width:1366,height:768}});
+  // Match the GAS fixture's local date. Keep native browser timer scheduling.
+  await p.clock.setFixedTime(new Date("2026-12-25T04:00:00Z"));
+  p.setDefaultTimeout(13000);
+  let offline=false;
+  const errors=[],requests=[];
+  p.on("pageerror",e=>errors.push(e.message));
+  await p.route("**/*",async route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==="/beta/")return route.fulfill({body:fs.readFileSync(".test-build/mounted.html"),contentType:"text/html"});
+    if(path==="/logo.png")return route.fulfill({path:"logo.png"});
+    if(path!=="/beta/api")return route.abort();
+    const body=route.request().postDataJSON(), {action,sheet}=body;
+    requests.push(action);
+    assert.equal(sheet,"TEST");
+    if(offline && action==="save")return route.abort();
+    const result=run(action,body);
+    // The fake Sheets writer stores raw serials. Simulate formatted date reads.
+    if(action==="save")for(const row of data.Filters){
+      if(typeof row[4]==="number")row[4]=new Date((row[4]-25569)*86400000).toISOString().slice(0,10);
+    }
+    if(process.env.SHOTS && action==="settings"){
+      delete result.health["Calendar 2026"];
+      delete result.health["Calendar 2027"];
+      Object.assign(result.health,{"Customers / Filters":"1281 records · 0 numbering issues",Audit:"8 Phase 2 events",Calendar:"Selangor 2026 · 18 dates",Graph:"Configured · Verify acceptance",Email:"2026-12-27T09:33:39Z · sample_weekly accepted by Graph"});
+    }
+    if(result.error)return route.fulfill({status:409,json:result});
+    const profile=action==="session"?result:result.profile;
+    if(profile)Object.assign(profile,{beta:true,service:"TEST",sheets:["TEST","RED","GREEN"]});
+    return route.fulfill({json:result});
+  });
+  const open=()=>p.goto("http://localhost/beta/");
+  const notify=p.locator("#recordsTable [data-act=notify]").first();
+  await open();
+  await p.waitForFunction(()=>document.querySelector(".welcome-title")?.textContent.startsWith("Welcome, "));
+  await notify.waitFor();
+  await p.waitForFunction(()=>document.querySelector("#panel")&&!document.querySelector("#panel").hidden);
+  const click=sel=>p.locator(sel).first().click({timeout:4000});
+  const esc=()=>p.keyboard.press("Escape");
+  const wait=sel=>p.locator(sel).first().waitFor({timeout:4000});
+  const grid="#recordsTable ";
+  const submit=()=>click("#modal [type=submit]");
+  const saved=()=>p.locator("#sync").waitFor({state:"hidden",timeout:6000});
+  const save=async()=>{await click("#sync");await saved()};
+  const expanded=async status=>assert.equal(await p.locator(grid+".group-toggle-icon").first().getAttribute("aria-expanded"),String(status));
+  await p.emulateMedia({colorScheme:"dark"});
+  for(const [label,color] of [["Dark","rgb(2, 6, 23)"],["Light","rgb(255, 255, 255)"],["Auto","rgb(2, 6, 23)"]]){
+    await click("#theme");await p.waitForTimeout(450);
+    assert.equal(await p.innerText("#themeText"),label);
+    assert.equal(await p.locator("#island").evaluate(x=>getComputedStyle(x).backgroundColor),color);
+  }
+  console.log("Theme & island passed");
+  await p.keyboard.press("Control+p");
+  await wait("#printCount");
+  assert.deepEqual(await p.locator("#modal input:checked").evaluateAll(xs=>xs.map(x=>x.name)),["s0","s1"]);
+  await p.locator("#close").press("Shift+Tab");
+  assert.ok(await p.evaluate(()=>document.activeElement.closest("dialog")!==null));
+  await esc();
+  await click("#printQuick");await wait("#printCount");await p.mouse.click(6,6);
+  assert.equal(await p.locator("#modal[open]").count(),0);
+  await click("#tools summary");await click("#print");await wait("#printCount");await esc();
+  console.log("Print shortcuts, backdrop and focus passed");
+  await click(".group-label b");await expanded(false);
+  await click(".group-parent-row [colspan]");await expanded(true);
+  await p.locator(".group-toggle-icon").first().press("Space");await expanded(false);
+  await click("#reset");await expanded(true);
+  await click("[data-act=note]");await expanded(true);await esc();
+  await click("[data-act=edit]");await expanded(true);await esc();
+  await click("#select");await click("[data-pick]");await expanded(true);
+  assert.equal(await p.locator("#bulk [data-bulk]:enabled").count(),3);
+  await p.getByRole("button",{name:"Cancel",exact:true}).click();
+  await p.evaluate(()=>document.activeElement.blur());await p.keyboard.press("Enter");
+  await p.fill("#modal [name=name]","QA Three");await click("#another");await click("#another");
+  for(let i=0;i<3;i++){
+    await p.locator("#cards [name=item]").nth(i).fill("QA model "+i);
+    await p.locator("#cards [name=days]").nth(i).fill(String(90+i*30));
+    await p.locator("#cards [name=last]").nth(i).fill("2025-01-01");
+  }
+  await submit();await save();
+  const qa=()=>run("read").rows.filter(x=>x.name==="QA Three");
+  assert.equal(qa().length,3);assert.equal(new Set(qa().map(r=>r.cid)).size,1);
+  assert.deepEqual(qa().map(x=>x.days).sort((a,b)=>a-b),[90,120,150]);
+  await p.fill("#search","QA Three");
+  await wait("tbody:has-text('QA Three') [data-act=note]");
+  await click("tbody:has-text('QA Three') [data-act=note]");await p.fill("#modal textarea","Shared QA");await submit();await save();
+  assert.ok(qa().every(x=>x.remark==="Shared QA"));
+  console.log("Keyboard, selection, three filters and shared remark passed");
+  await click("#select");await click("[data-pick]");await p.locator("[data-pick]").nth(1).click();
+  await p.locator("#bulk").getByText("Confirm",{exact:true}).click();await submit();await save();
+  assert.equal(qa().filter(x=>x.last==="2026-12-25").length,2);
+  assert.equal(qa().filter(x=>x.last==="2025-01-01").length,1);
+  await click("#reset");
+  await click("#metrics [data-k='0']");await click("#metrics [data-k='1']");await click("#reset");await click("th[data-sort]");
+  await click("#grid .history");await wait("#modal[open]");await esc();
+  await click("#select");await click("[data-pick]");
+  await p.locator("#bulk").getByText("Snooze",{exact:true}).click();
+  await click("[data-day]");await submit();await save();assert.ok(run("read").rows.some(x=>x.snooze));
+  console.log("Two-filter confirmation, sort, metrics, history and snooze passed");
+  assert.deepEqual(errors,[]);
+ } finally {await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

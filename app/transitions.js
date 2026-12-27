@@ -1,3 +1,5 @@
+import { CHECK_PATH } from "./icons.js";
+export function keyboardOrigin(){anchor=null}
 let anchor, returnGhost, fly;
 const quiet = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 export const paths = {
@@ -11,7 +13,7 @@ export const paths = {
   archive: "M3 4h18v4H3zM5 8v12h14V8M10 12h4",
   add: "M12 4v16M4 12h16",
   close: "M6 6l12 12M18 6L6 18",
-  done: "M4 12l5 5L20 6",
+  done: CHECK_PATH,
   clock: "M12 3a9 9 0 1 0 .01 0M12 7v5l4 2",
   edit: "M4 20l1-5L17 3l4 4L9 19zM14 6l4 4",
   date: "M4 6h16v15H4zM4 10h16M8 3v5M16 3v5M9 15l2 2 4-4",
@@ -19,7 +21,7 @@ export const paths = {
     "M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M13 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
   history: "M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2",
   print: "M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1",
-  select: "M4 4h16v16H4zM7 12l4 4 6-8",
+  select: CHECK_PATH,
   remove: "M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",
   undo: "M9 5l-6 6 6 6M3 11h11q7 0 7 8",
   fold: "M4 4h16v16H4zM4 10h16",
@@ -81,7 +83,7 @@ function decorate(el) {
 function enhance() {
   document
     .querySelectorAll(
-      "#modal h3,#modal button,#bulk button,#panel,#select,#tools summary,#tools button,#island button,[data-act=more],[data-act=group]",
+      "#modal h3,#modal button,#bulk button,#panel,#select,#printQuick,#tools summary,#tools button,#island button,[data-act=more],[data-act=group]",
     )
     .forEach(decorate);
 }
@@ -152,18 +154,51 @@ function dest(r, entry = false) {
     ")"
   );
 }
+const modal=document.getElementById("modal");
+const shield=document.createElement("div");
+shield.id="modalShield";
+modal.after(shield);
+shield.onclick=()=>modal.click();
+function focusables(){
+  return [...modal.querySelectorAll('button,input,summary,select,textarea,a[href],[tabindex]')].filter(el=>
+    !el.disabled && el.tabIndex>=0 && el.getClientRects().length && !el.closest("[inert]"));
+}
+document.addEventListener("focusin",ev=>{
+  if(modal.open && !modal.contains(ev.target)) (focusables()[0]||modal).focus({preventScroll:true});
+},true);
+document.addEventListener("keydown",ev=>{
+  if(!modal.open || ev.defaultPrevented)return;
+  if(ev.key==="Escape"){
+    ev.preventDefault();
+    if(!ev.repeat)modal.dispatchEvent(new Event("cancel",{cancelable:true}));
+  }
+  if(ev.key==="Tab"){
+    const list=focusables();
+    const edge=ev.shiftKey?list[0]:list.at(-1);
+    if(document.activeElement===edge||!list.includes(document.activeElement)){
+      ev.preventDefault();
+      (ev.shiftKey?list.at(-1):list[0])?.focus();
+    }
+  }
+});
 export function launch(d) {
   returnGhost?.remove();
   if (!d.open) fly?.cancel();
   d.querySelectorAll("button,h3,summary[data-symbol]").forEach(decorate);
   if (d.open) {
+    d.querySelector("h3").id="dialogTitle";
     if (!quiet())
       d.firstElementChild.animate([{ opacity: 0.3 }, { opacity: 1 }], {
         duration: 150,
       });
     return;
   }
-  d.showModal();
+  // A native modal makes the entire records table inert on each open.
+  // Use a fixed shield and contain keyboard focus without restyling every cell.
+  d.setAttribute("aria-modal","true");
+  d.querySelector("h3").id="dialogTitle";
+  d.setAttribute("aria-labelledby","dialogTitle");
+  d.show();
   d.scrollTop = 0;
   if (quiet()) return;
   let r = d.getBoundingClientRect();
@@ -177,7 +212,7 @@ export function launch(d) {
       { transform: "scale(1.008)", opacity: 1, offset: 0.78 },
       { transform: "none", opacity: 1 },
     ],
-    { duration: 370 },
+    { duration: 295 },
   );
   d.firstElementChild.animate([{ opacity: 0 }, { opacity: 1 }], {
     duration: 165,
@@ -192,7 +227,18 @@ export function closeAnimated(d) {
   const r = d.getBoundingClientRect(),
     to = dest(r);
   if (!quiet()) {
-    const g = (returnGhost = d.cloneNode(true));
+    const g = (returnGhost = d.cloneNode(false));
+    g.removeAttribute("aria-modal");g.removeAttribute("aria-labelledby");
+    // Keep only the visible panel during the return animation.
+    const current=d.querySelector(".ip-scroll");
+    if(current){
+      const f=document.createElement("form");
+      f.append(d.querySelector(".heading").cloneNode(true));
+      const ip=document.createElement("div");ip.className="ip";
+      const scroll=current.cloneNode(false);
+      scroll.append(current.querySelector("[data-page]:not([hidden])")?.cloneNode(true)||document.createElement("div"));
+      ip.append(scroll);f.append(ip);g.append(f);
+    }else g.append(d.firstElementChild.cloneNode(true));
     g.inert = true;
     g.classList.add("returning");
     g.setAttribute("aria-hidden", "true");
@@ -211,6 +257,7 @@ export function closeAnimated(d) {
     });
     document.body.append(g);
     g.scrollTop = d.scrollTop;
+    if(current)g.querySelector(".ip-scroll").scrollTop=current.scrollTop;
     g.firstElementChild.animate([{ opacity: 1 }, { opacity: 0 }], {
       duration: 130,
       fill: "forwards",

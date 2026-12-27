@@ -415,7 +415,8 @@ export function printDialog(rows, p) {
   const form = $("modal").querySelector("form");
   form.onchange = () => {
     const data = new FormData(form);
-    const matches = rows.filter(r => data.has("s" + r.status));
+    const statuses=new Set([...data.keys()]);
+    const matches = rows.filter(r => statuses.has("s" + r.status));
     const count = new Set(matches.map(r => r.cid)).size;
     $("printCount").textContent = count + (count === 1 ? " customer · " : " customers · ") +
       matches.length + (matches.length === 1 ? " filter" : " filters");

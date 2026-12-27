@@ -1,3 +1,4 @@
+import { keyboardOrigin } from "./transitions.js";
 import { ICONS } from "./icons.js";
 import D from "./domain.js";
 import {
@@ -38,6 +39,8 @@ let p,
   reading = 0,
   epoch = 0,
   as = "";
+const checkMask=ICONS.check.replace("currentColor","black").replace("<svg ",'<svg xmlns="http://www.w3.org/2000/svg" ');
+document.documentElement.style.setProperty("--check-icon",'url("data:image/svg+xml,'+encodeURIComponent(checkMask)+'")');
 const params = new URLSearchParams(location.search);
 const beta = location.pathname.startsWith("/beta/");
 const demo = !beta && (location.protocol === "file:" || params.has("demo"));
@@ -257,6 +260,15 @@ function notice(force = false) {
 }
 function show() {
   $("workspace").hidden = false;
+  const greeting=$("welcome").querySelector(".welcome-overlay");
+  if(greeting){
+    greeting.querySelector("h2").textContent="Welcome, "+String(p.actor||p.email||"Back").split("@")[0];
+    greeting.querySelector("p").textContent="Your records are ready";
+    greeting.style.pointerEvents="none";
+    document.body.append(greeting);
+    setTimeout(()=>greeting.classList.add("fade-out"),520);
+    setTimeout(()=>greeting.remove(),1020);
+  }
   $("welcome").hidden = true;
   $("user").textContent = p.actor + (service === "TEST" ? " · TEST" : "");
   $("addNewBtnText").textContent = test()
@@ -271,7 +283,7 @@ function show() {
   $("service").value = service;
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
-  $("user").title = "v2.0.0-beta.15";
+  $("user").title = "v2.0.0-beta.16";
   notice();
   redraw();
 }
@@ -313,7 +325,10 @@ async function load(target) {
   $("workspace").hidden = true;
   $("appToolbar").hidden = !beta || !$("service").options.length;
   $("welcome").hidden = false;
-  $("welcome").textContent = beta && localStorage.getItem("beta-has:" + target) ? "Syncing…" : "Welcome";
+  const coldWelcome=beta&&!localStorage.getItem("beta-has:"+target);
+  $("welcome").innerHTML=coldWelcome?
+    '<div class="welcome-overlay show"><div class="welcome-card"><img src="/logo.png" alt="" class="welcome-logo"><h2 class="welcome-title">Welcome</h2><p class="welcome-sub">Loading your profile &amp; records…</p><div class="ios-spinner"></div></div></div>':
+    '<div class="ios-spinner"></div>Syncing…';
   if (test()) {
     $("service").disabled = false;
     p = {
@@ -411,7 +426,7 @@ async function load(target) {
         clearSettings();
         if (readbackWarning)
           toast("Customer details changed · Review latest data");
-        else toast("✓ All changes saved", lastUndo);
+        else toast("All changes saved", lastUndo);
         readbackWarning = false;
         lastUndo = null;
       }
@@ -674,6 +689,7 @@ function handlers() {
   $("filters").onclick = filter;
   $("add").onclick = () => edit(rows, p, commit);
   $("print").onclick = () => printDialog(rows, p);
+  $("printQuick").onclick = $("print").onclick;
   window.onbeforeprint = () => {
     if (p && !$("paper").dataset.custom) preparePaper(rows, p);
   };
@@ -829,7 +845,7 @@ function handlers() {
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p" && p) {
       e.preventDefault();
-      if (!$("modal").open) $("print").click();
+      if (!e.repeat && !$("modal").open && !$("workspace").hidden) {keyboardOrigin();printDialog(rows,p);}
     }
   };
 }

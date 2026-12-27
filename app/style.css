@@ -27,8 +27,8 @@
   --dirty-bg: rgba(37, 99, 235, 0.06);
   --cell-dirty-bg: rgba(37, 99, 235, 0.14);
   --cell-dirty-border: #2563eb;
-  --island-bg: #0f172a;
-  --island-text: #f8fafc;
+  --island-bg: #fff;
+  --island-text: #16243b;
   --shadow: 0 6px 20px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.04);
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
@@ -2285,7 +2285,7 @@ dialog.modal:has(.ip) .heading{position:static;display:flex;align-items:center;b
 dialog.modal:has(.ip) h3{font-size:18px;font-weight:650;display:flex;align-items:center;gap:9px;flex:1;color:inherit;letter-spacing:-.03em}
 dialog.modal:has(.ip) h3 small{color:var(--ip-blue);background:color-mix(in srgb,var(--ip-blue) 11%,transparent);font-size:10px;letter-spacing:.04em;padding:3px 7px;border-radius:7px}
 dialog.modal:has(.ip) .heading button{height:30px;min-width:30px;border-radius:20px;color:var(--ip-grey);background:var(--ip-fill);border:0;box-shadow:none;padding:0 6px;font-size:12px;gap:4px}
-#ipTheme{padding-inline:10px!important}
+
 #ipBack{color:var(--ip-blue)!important;background:none!important}
 .ip{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
 .ip-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:16px 19px 22px;overscroll-behavior:contain;scrollbar-width:thin}
@@ -2334,7 +2334,7 @@ dialog.modal:has(.ip) .heading button{height:30px;min-width:30px;border-radius:2
 .ip .ip-print{justify-content:flex-start}
 .ip .ip-print i{width:10px;height:10px;border-radius:50%}
 .ip .ip-print input{margin-left:auto;appearance:none;display:grid;place-items:center;width:24px;height:24px;border:none;background:transparent;cursor:pointer}
-.ip .ip-print input:checked:before{content:"";width:7px;height:14px;transform:translateY(-2px) rotate(45deg);border:solid var(--ip-blue);border-width:0 2.5px 2.5px 0}
+
 .ip .ip-field,.ip details{padding:12px 15px}
 .ip .ip-field label{margin:0;font-size:13px;font-weight:500;color:inherit;display:grid;gap:6px;min-width:0}
 dialog.modal .ip .ip-field :is(input:not([type=radio]),select){width:100%;min-width:0;max-width:100%;background:var(--ip-bg);border:0;color:inherit;margin:0;height:37px;border-radius:9px;padding:0 10px;font-size:14px}
@@ -2342,7 +2342,7 @@ dialog.modal .ip .ip-field :is(input:not([type=radio]),select){width:100%;min-wi
 .ip .ip-seg label{flex:1;position:relative;cursor:pointer;display:block}
 .ip .ip-seg input{position:absolute;opacity:0;width:1px;height:1px}
 .ip .ip-seg span{display:grid;place-content:center;text-align:center;min-height:32px;font-size:12px;border-radius:8px;transition:background .2s}
-.ip .ip-seg input:checked+span{background:var(--ip-group);box-shadow:0 1px 4px #0002}
+.ip .ip-seg input:checked+span{font-weight:600;color:var(--ip-key)}
 .ip .ip-seg input:focus-visible+span,.ip :focus-visible{outline:2px solid var(--ip-blue);outline-offset:-2px}
 .ip .ip-add,.ip .ip-chips{display:flex;gap:7px;align-items:end;margin-top:8px}
 .ip .ip-add label:first-child{flex:1}
@@ -2360,7 +2360,7 @@ dialog.modal .ip .ip-field :is(input:not([type=radio]),select){width:100%;min-wi
 .ip .scroll{overflow:auto}.ip table{width:100%;font-size:12px}.ip table :is(td,th){white-space:normal;overflow-wrap:anywhere;min-width:75px}
 .ip-skeleton{padding:18px}.ip-skeleton i{display:block;height:120px;margin-bottom:18px;background:var(--ip-fill);border-radius:16px;animation:ip-wait 1s ease-in-out infinite alternate}
 @keyframes ip-wait{to{opacity:.4}}
-@media(max-width:500px){.ip-scroll{padding:12px}.ip .ip-row{padding:9px 11px;gap:7px}.ip .ip-row small{font-size:11px}#ipTheme{font-size:0!important;gap:0!important}.ip .ip-row>span{font-size:13px}.ip .ip-line strong{max-width:60%}.ip .ip-seg span{font-size:11px}.ip footer button{font-size:12px}}
+@media(max-width:500px){.ip-scroll{padding:12px}.ip .ip-row{padding:9px 11px;gap:7px}.ip .ip-row small{font-size:11px}.ip .ip-row>span{font-size:13px}.ip .ip-line strong{max-width:60%}.ip .ip-seg span{font-size:11px}.ip footer button{font-size:12px}}
 
 dialog.modal .ip input[role=switch]{box-sizing:border-box;min-height:26px;max-height:26px;display:block;flex:0 0 44px;box-shadow:none}
 dialog.modal .ip input[role=switch]:before{margin:2px}
@@ -2400,3 +2400,52 @@ dialog.modal .ip .ip-seg input{min-height:0;padding:0}
  @keyframes pick-in{0%{transform:scale(.76)}60%{transform:scale(1.18)}100%{transform:none}}
 }
 @media print{.action-feedback{display:none}}
+
+#modalShield{display:none}
+#modal[open]+#modalShield{display:block;position:fixed;inset:0;background:#0b142c55;z-index:9996;touch-action:none;overscroll-behavior:contain}
+#modal[open]{position:fixed;inset:0;z-index:9997}
+#island{border-color:var(--border);box-shadow:0 2px 9px #0f172a18;opacity:1}
+#island button{color:var(--primary)}
+#sync:not([hidden]){padding:7px 15px;background:#066bdc;color:white;box-shadow:0 2px 6px #0575ed40;border-radius:10px;font-weight:650;font-size:14px;align-items:center;justify-content:center;min-height:34px}
+#sync:not([hidden]):hover{background:#045cc4}
+#printQuick{flex-shrink:0;display:inline-flex;gap:6px;align-items:center}
+#printQuick svg{width:16px;height:16px}
+.welcome-overlay.show{backdrop-filter:none;-webkit-backdrop-filter:none}
+@media print{#modalShield,#printQuick,.welcome-overlay{display:none!important}}
+
+.ip .ip-field .ip-seg{position:relative;touch-action:pan-y;user-select:none;isolation:isolate}
+.ip .ip-field .ip-seg label{display:block;flex:1 1 0;min-width:0}
+.ip .ip-seg>i{pointer-events:none;position:absolute;top:3px;bottom:3px;left:3px;width:calc((100% - 4px)/var(--n) - 2px);border-radius:8px;background:var(--ip-group);box-shadow:0 1px 4px #0002,0 0 0 .5px #0001;transform:translateX(calc(var(--idx)*(100% + 2px)));transition:transform .26s cubic-bezier(.2,.9,.25,1.09)}
+.ip .ip-seg:active>i{transition-duration:.13s}
+.ip .ip-list .ip-person summary{display:flex;gap:10px;align-items:center;list-style:none;min-height:44px}
+.ip .ip-person summary b{border-radius:50%;background:var(--ip-fill);width:32px;height:32px;color:var(--ip-blue);display:grid;place-items:center;flex-shrink:0}
+.ip .ip-person summary span{min-width:0;flex:1}
+.ip .ip-person summary small{display:block;color:var(--ip-grey);overflow-wrap:anywhere}
+.ip .ip-person summary em{white-space:pre-line;color:var(--ip-grey);font:500 11px/1.65 system-ui;text-align:right}
+.ip .ip-person summary svg{transform:rotate(180deg);width:15px;color:var(--ip-grey);transition:transform .22s}
+.ip .ip-person[open] summary svg{transform:rotate(270deg)}
+.ip .ip-person .ip-field{padding:9px 0}
+.ip .ip-delta{padding:12px 15px;display:grid;gap:4px;overflow-wrap:anywhere}
+.ip .ip-delta del{color:var(--ip-grey);font-size:13px}
+.ip .ip-delta strong{color:var(--ip-blue);font-weight:550}
+.ip footer button{display:inline-flex;align-items:center;gap:6px;justify-content:center;white-space:nowrap}
+.ip footer svg{width:17px;height:17px}
+#modal[open]{overscroll-behavior:contain}
+#modalShield{overflow:hidden}
+@media screen and (forced-colors:none){
+ body input[type=checkbox]:not([role=switch]){appearance:none;display:inline-grid;place-items:center;box-sizing:border-box;width:18px;height:18px;min-height:18px;min-width:18px;padding:0;border:1.4px solid var(--muted);border-radius:5px;background:transparent;cursor:pointer;vertical-align:middle}
+ body input[type=checkbox]:not([role=switch]):checked{background:#0976e9;border-color:transparent}
+ body input[type=checkbox]:not([role=switch])::after{content:"";width:16px;height:16px;mask:var(--check-icon) center/contain no-repeat;background:white;transform:scale(.4);opacity:0;transition:transform .19s var(--spring),opacity .12s}
+ body input[type=checkbox]:not([role=switch]):checked::after{opacity:1;transform:scale(1)}
+ #modal .ip .ip-print input[type=checkbox]{margin:0 0 0 auto;width:24px;height:24px;background:transparent;border:0}
+ #modal .ip .ip-print input[type=checkbox]::after{background:var(--ip-blue);width:21px;height:21px}
+}
+@media(prefers-reduced-motion:reduce){.ip .ip-seg>i,body input[type=checkbox]::after{transition:none!important}}
+
+#modal .ip .ip-person summary span{display:grid;gap:2px}
+#modal .ip .ip-person summary em{font-variant-numeric:tabular-nums}
+#modal .ip footer button{min-height:40px;padding:0 15px;font-size:13px;font-weight:600}
+#modal .ip .ip-seg label span{width:100%;min-width:0}
+#modal .ip .ip-seg input{margin:0}
+#island button{color:color-mix(in srgb,var(--primary) 75%,var(--island-text))}
+#modal .ip footer button:disabled{opacity:.65}
