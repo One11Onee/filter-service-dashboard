@@ -75,6 +75,12 @@ function control(k,v){
   return `<div class="ip-field">${input(k,label,v,max?"number":k.startsWith("NOTICE_")?"date":"text",max?`required min="${max===60?1:0}" max="${max}"`:"")}</div>`;
 }
 export {clearSettings,warmSettings};
+// Same TEST identity and service as the settings request. Never persist audit data.
+export function recentAudit(){
+  if(!snapshot||Date.now()-snapshot.at>=60000)return null;
+  const {events,health}=snapshot.data;
+  return Array.isArray(events)&&events.length&&/^\d+/.test(health.Audit||"")?events.slice(-300).reverse():null;
+}
 export async function panel(request,refresh,code,beta=false,sessionHealth={},identity=""){
 
   const sample=code==="Sample", locked=code==="TEST"&&!beta;

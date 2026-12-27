@@ -9,7 +9,8 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   // Match the GAS fixture's local date. Keep native browser timer scheduling.
   await p.clock.setFixedTime(new Date("2026-12-25T04:00:00Z"));
   p.setDefaultTimeout(13000);
-  let offline=false;
+  let offline=false,holdAudit,failAudit=false;
+  const auditGate=()=>new Promise(resolve=>holdAudit=resolve);
   const errors=[],requests=[];
   p.on("pageerror",e=>errors.push(e.message));
   await p.route("**/*",async route=>{
@@ -20,6 +21,8 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
     const body=route.request().postDataJSON(), {action,sheet}=body;
     requests.push(action);
     assert.equal(sheet,"TEST");
+    if(action==="audit" && holdAudit==="next")await auditGate();
+    if(action==="audit" && failAudit)return route.fulfill({status:503,json:{error:"Unavailable"}});
     if(offline && action==="save")return route.abort();
     const result=run(action,body);
     // The fake Sheets writer stores raw serials. Simulate formatted date reads.
@@ -67,11 +70,32 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   assert.equal(await p.locator("#modal[open]").count(),0);
   await click("#tools summary");
   if(process.env.SHOTS)await p.locator("#tools>div").screenshot({path:".test-build/menu.png",animations:"disabled"});
-  await click("#print");await wait("#printCount");await esc();
+  assert.equal(await p.locator("#print,#fold").count(),0);
+  await click("#filters");await wait("#modal[open]");await esc();
+  assert.equal(await p.locator(".controls-left .filter-icon").count(),3);
+  assert.ok(await p.locator("#search").evaluate(el=>getComputedStyle(el).backgroundImage.includes("svg")));
+  await p.keyboard.press("Control+n");await wait("#modal [name=name]");
+  await p.fill("#modal [name=name]","Draft");
+  await p.keyboard.press("Control+n");
+  assert.equal(await p.inputValue("#modal [name=name]"),"Draft");
+  await esc();
+  holdAudit="next";
+  const sent=p.waitForRequest(req=>req.url().endsWith("/api")&&req.postDataJSON().action==="audit");
+  await click("#audit");await sent;
+  await wait('.activity-view[aria-busy=true] .ios-spinner');
+  await esc();
+  await click("#printQuick");await wait("#printCount");
+  const reply=p.waitForResponse(res=>res.url().endsWith("/api")&&res.request().postDataJSON().action==="audit");
+  holdAudit();holdAudit=null;await reply;
+  await wait("#printCount");await esc();
+  failAudit=true;await click("#audit");await wait(".activity-view button");
+  failAudit=false;await click(".activity-view button");await wait('.activity-view[aria-busy=false] .activity-content p');await esc();
+  console.log("Audit feedback, stale response, retry and shortcut checks passed");
   console.log("Print shortcuts, backdrop and focus passed");
   const more=p.locator("#grid [data-act=more]").first();
   await more.focus();await more.press("Enter");await wait(".action-sheet");
   if(process.env.SHOTS)await p.locator("#modal").screenshot({path:".test-build/actions.png",animations:"disabled"});
+  assert.equal(await p.locator("#modal h3 svg").count(),0);
   assert.equal(await p.locator(".action-sheet [data-next] svg").count(),5);
   await click("[data-next=snooze]");await wait("[data-day]");
   await click("#modal [data-symbol=back]");await wait(".action-sheet");await esc();

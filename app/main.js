@@ -1,5 +1,5 @@
 import { keyboardOrigin } from "./transitions.js";
-import { ICONS } from "./icons.js";
+import { ICONS, glyph } from "./icons.js";
 import D from "./domain.js";
 import {
   $,
@@ -19,12 +19,13 @@ import {
   metrics,
   selectRows,
   paint,
+  collapseControl,
   printDialog,
   preparePaper,
 } from "./grid.js";
 import { selection } from "./calendar.js";
 import { edit, history as showHistory, actionMenu, operate } from "./editor.js";
-import { panel, warmSettings, clearSettings } from "./panel.js";
+import { panel, warmSettings, clearSettings, recentAudit } from "./panel.js";
 import { filters, expand, motion, rowFeedback } from "./interaction.js";
 let p,
   service,
@@ -39,6 +40,8 @@ let p,
   reading = 0,
   epoch = 0,
   as = "";
+const searchIcon=glyph("search").replace("currentColor","#8795a7").replace("<svg ",'<svg xmlns="http://www.w3.org/2000/svg" ');
+document.documentElement.style.setProperty("--search-icon",'url("data:image/svg+xml,'+encodeURIComponent(searchIcon)+'")');
 const checkMask=ICONS.check.replace("currentColor","black").replace("<svg ",'<svg xmlns="http://www.w3.org/2000/svg" ');
 document.documentElement.style.setProperty("--check-icon",'url("data:image/svg+xml,'+encodeURIComponent(checkMask)+'")');
 const params = new URLSearchParams(location.search);
@@ -163,7 +166,7 @@ const request = (action, data = {}) => {
     error => { track(false); throw error; },
   );
 };
-let lastInput, lastDay, pendingFrame;
+let lastInput, lastDay, pendingFrame, lastServer, lastOps;
 function updateViewport() {
   const grid = $("grid");
   if (!grid.offsetWidth) return;
@@ -183,12 +186,15 @@ function redraw() {
   p.today = localDay();
   let predicted = server;
   try {
-    if (changes.length) predicted = D.apply(server, changes, p).rows;
+    if(changes.length)predicted=(server===lastServer && changes===lastOps && lastDay===p.today)
+      ? lastInput : D.apply(server,changes,p).rows;
   } catch (e) {
     $("sync").textContent = e.message;
   }
   if (predicted !== lastInput || lastDay !== p.today) {
     rows = predicted.map((r) => D.view(r, p.today));
+    lastServer=server;
+    lastOps=changes;
     lastInput = predicted;
     lastDay = p.today;
   }
@@ -283,14 +289,14 @@ function show() {
   $("service").value = service;
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
-  $("user").title = "v2.0.0-beta.17";
+  $("user").title = "v2.0.0-beta.18";
   notice();
   redraw();
 }
 function reset() {
   f = defaults();
   $("search").value = "";
-  $("collapse").textContent = "Collapse All";
+  collapseControl(false);
 }
 let settingsTimer;
 function scheduleSettings(){
@@ -419,6 +425,11 @@ async function load(target) {
     (b) => request("save", b),
     (msg, ops) => {
       if (id !== epoch) return;
+      // A queue progress change alone does not alter any record.
+      if(server===lastServer && ops.length===changes.length && ops.every((op,i)=>op===changes[i])){
+        syncUI(msg);
+        return;
+      }
       const completed = syncState.startsWith("Saving") && !msg && !ops.length;
       changes = ops;
       syncUI(msg);
@@ -565,11 +576,7 @@ async function act(type, r) {
       'tbody[data-cid="' + CSS.escape(r.cid) + '"]',
     );
     if (body) expand([body], closed);
-    $("collapse").textContent = $("grid").querySelector(
-      "tbody:not(.is-collapsed) .group-parent-row",
-    )
-      ? "Collapse All"
-      : "Expand All";
+    collapseControl(!$("grid").querySelector("tbody:not(.is-collapsed) .group-parent-row"));
     return;
   }
   if (type === "group") {
@@ -584,12 +591,8 @@ async function act(type, r) {
   if (type === "note" || type === "edit")
     return edit(rows, p, commit, r, type === "note");
   if (type === "history")
-    return showHistory(
-      test()
-        ? testEvents.filter((x) => x.cid === r.cid).reverse()
-        : (await request("history", { cid: r.cid })).events,
-      r,
-    );
+    return showHistory(async()=>test()?testEvents.filter(x=>x.cid===r.cid).reverse():
+      (await request("history",{cid:r.cid})).events,r);
   return operate(type, [r], commit, p.calendar);
 }
 function filter() {
@@ -676,7 +679,7 @@ function handlers() {
     redraw();
   };
   $("collapse").onclick = () => {
-    const fold = $("collapse").textContent === "Collapse All";
+    const fold = $("collapse").dataset.closed!=="true";
     const groups = [...$("grid").querySelectorAll(".group-parent-row")].map(
       (x) => x.parentNode,
     );
@@ -684,12 +687,11 @@ function handlers() {
       if (fold) f.collapsed.add(body.dataset.cid);
       else f.collapsed.delete(body.dataset.cid);
     expand(groups, fold);
-    $("collapse").textContent = fold ? "Expand All" : "Collapse All";
+    collapseControl(fold);
   };
   $("filters").onclick = filter;
   $("add").onclick = () => edit(rows, p, commit);
-  $("print").onclick = () => printDialog(rows, p);
-  $("printQuick").onclick = $("print").onclick;
+  $("printQuick").onclick = () => printDialog(rows,p);
   window.onbeforeprint = () => {
     if (p && !$("paper").dataset.custom) preparePaper(rows, p);
   };
@@ -710,10 +712,11 @@ function handlers() {
       p.email,
     );
   };
-  $("audit").onclick = async () =>
-    showHistory(
-      test() ? [...testEvents].reverse() : (await request("audit")).events,
-    );
+  $("audit").onclick = () => {
+    if(!p?.senior || (p.beta&&service!=="TEST"))return;
+    showHistory(async()=>test()?[...testEvents].reverse():(await request("audit")).events,
+      null,p.beta&&p.it&&service==="TEST"?recentAudit():null);
+  };
   $("metrics").onclick = (ev) => {
     const b = ev.target.closest("[data-k]");
     if (!b) return;
@@ -783,34 +786,18 @@ function handlers() {
       commit, p.calendar,
     );
   };
-  for (const [id, k, vals] of [
-    ["theme", "theme", ["auto", "dark", "light"]],
-    ["fold", "density", ["auto", "compact", "slim", "hidden", "standard"]],
-  ]) {
-    const root = document.documentElement;
-    const update = () => {
-      if (k === "density") {
-        const density = root.dataset.density;
-        $("metrics").hidden = density === "hidden";
-        $("foldLabel").textContent = density === "hidden" ? "Show KPIs" :
-          "KPI size · " + density;
-        requestAnimationFrame(updateViewport);
-      }
-      if (k === "theme") {
-        $("themeText").textContent = {
-          auto: "Auto",
-          dark: "Dark",
-          light: "Light",
-        }[root.dataset[k] || "auto"];
-        if (root.dataset[k] === "auto") delete root.dataset.theme;
-      }
+  {
+    const root=document.documentElement,k="theme",vals=["auto","dark","light"];
+    const applyTheme=()=>{
+      const theme=localStorage[k]||"auto";
+      if(theme==="auto")delete root.dataset.theme;
+      else root.dataset.theme=theme;
+      $("themeText").textContent={auto:"Auto",dark:"Dark",light:"Light"}[theme];
     };
-    root.dataset[k] = localStorage[k] || "auto";
-    update();
-    $(id).onclick = () => {
-      root.dataset[k] = localStorage[k] =
-        vals[(vals.indexOf(localStorage[k] || "auto") + 1) % vals.length];
-      update();
+    applyTheme();
+    $("theme").onclick=()=>{
+      localStorage[k]=vals[(vals.indexOf(localStorage[k]||"auto")+1)%vals.length];
+      applyTheme();
     };
   }
   $("logout").onclick = async () => {
@@ -834,8 +821,15 @@ function handlers() {
   };
   // The online listener above retries transient failures only. A conflict needs review.
   window.onkeydown = (e) => {
+    if(e.defaultPrevented||e.isComposing)return;
+    if(e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey&&e.key.toLowerCase()==="n"){
+      if(!p?.canEdit||$("workspace").hidden||$("add").hidden)return;
+      e.preventDefault();
+      if(!e.repeat&&!$("modal").open)$("add").click();
+      return;
+    }
     if (
-      e.key === "Enter" &&
+      e.key === "Enter" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !$("workspace").hidden &&
       p?.canEdit &&
       !$("modal").open &&
       e.target === document.body

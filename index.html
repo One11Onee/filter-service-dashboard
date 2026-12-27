@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="version" content="2.0.0-beta.17"><title>Filter Service &amp; Dispatch Dashboard</title>
+    <meta name="version" content="2.0.0-beta.18"><title>Filter Service &amp; Dispatch Dashboard</title>
     <link rel="stylesheet" href="/app/style.css" />
   </head>
   <body>
@@ -38,7 +38,7 @@
           <span id="themeText">Auto</span>
         </button>
 
-        <button class="primary" id="add" title="Shortcut: Press Enter">
+        <button class="primary" id="add" aria-keyshortcuts="Control+n Enter" title="Add New (Ctrl+N or Enter)">
           
           <span id="addNewBtnText">Add New</span>
         </button>
@@ -104,13 +104,13 @@
               <div class="multi-select" id="statusMultiSelect"></div>
               <div class="multi-select" id="notifMultiSelect"></div>
               <div class="multi-select" id="usageMultiSelect"></div>
-              <button id="collapse">Collapse All</button
+              <button id="collapse"><span id="collapseLabel">Collapse All</span></button
               ><button id="reset">Reset</button>
               <button id="select">Select</button>
             </div>
             <div class="controls-right">
               <span class="kbd-hint"
-                >Press <b>Enter</b> to Add New · <b>Ctrl+P</b> to Print</span
+                ><b>Ctrl+N</b> or <b>Enter</b> to add · <b>Ctrl+P</b> to print</span
               ><span id="count"></span>
               <button id="printQuick" data-symbol="print" aria-label="Print" title="Print (Ctrl+P)">Print</button>
               <details id="tools">
@@ -118,12 +118,10 @@
                   •••
                 </summary>
                 <div>
-                  <section class="action-set"><h4>Records</h4>
-                  <button id="filters">More filters</button>
-                  <button id="print">Print<kbd>Ctrl P</kbd></button></section>
-                  <section class="action-set"><h4>Workspace</h4>
-                  <button id="fold"><span id="foldLabel">KPI size</span></button>
-                  <button id="updates">Notice</button></section>
+                  <section class="action-set">
+                    <button id="filters">More filters</button>
+                    <button id="updates" hidden>Notice</button>
+                  </section>
                 </div>
               </details>
             </div>

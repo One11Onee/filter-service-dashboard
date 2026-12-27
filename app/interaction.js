@@ -1,5 +1,5 @@
 import { $, esc } from "./store.js";
-import { CHEVRON_SVG } from "./icons.js";
+import { CHEVRON_SVG, glyph } from "./icons.js";
 import { motion, reduced, disclosure, setExpanded } from "./motion.js";
 export {motion};
 disclosure($("tools"),true);
@@ -153,7 +153,7 @@ export function filters(f, p, refresh) {
     if (host.dataset.length !== String(labels.length)) {
       host.dataset.length = labels.length;
       host.innerHTML =
-        '<button class="multi-select-btn" aria-expanded="false"><span></span>' +
+        '<button class="multi-select-btn" aria-expanded="false">' + glyph({status:"status",notif:"notify",usage:"usageSwitch"}[key],"filter-icon",15) + '<span></span>' +
         CHEVRON_SVG +
         '</button><div class="multi-select-menu">' +
         ["Select All", ...labels]

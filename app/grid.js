@@ -58,16 +58,21 @@ export function metrics(rows, f) {
     );
   }
 }
+const searchTerms=new WeakMap();
+function searchable(row){
+  let term=searchTerms.get(row);
+  if(term===undefined){
+    term=[row.name,row.remark,row.item,row.cid,row.id].join(" ").toLowerCase();
+    searchTerms.set(row,term);
+  }
+  return term;
+}
 export function selectRows(rows, f, query) {
   const term = query.toLowerCase().trim();
   return rows.filter(
     (r) =>
       f.status.includes(r.status) &&
-      (!term ||
-        [r.name, r.remark, r.item, r.cid]
-          .join(" ")
-          .toLowerCase()
-          .includes(term)) &&
+      (!term || searchable(r).includes(term)) &&
       (!f.approval || r.approval === "PENDING_DELETE") &&
       f.notified !== "None" &&
       f.usage !== "None" &&
@@ -325,6 +330,11 @@ function markup(rows, f, p, paper) {
   );
 }
 // Keep live row nodes (focus, scroll and in-flight motion) for unaffected customers.
+export function collapseControl(closed){
+  $("collapse").dataset.closed=String(closed);
+  const label=closed?"Expand All":"Collapse All";
+  if($("collapseLabel").textContent!==label)$("collapseLabel").textContent=label;
+}
 export function paint(rows, f, p) {
   const wrap = $("grid");
   if (!wrap.firstElementChild)
@@ -385,11 +395,7 @@ export function paint(rows, f, p) {
       '<tbody><tr><td colspan="11">No matching records</td></tr></tbody>',
     );
   $("collapse").hidden = !groups.some((g) => g.length > 1);
-  $("collapse").textContent = groups
-    .filter((g) => g.length > 1)
-    .every((g) => f.collapsed.has(g[0].cid))
-    ? "Expand All"
-    : "Collapse All";
+  collapseControl(groups.every(g=>g.length<2||f.collapsed.has(g[0].cid)));
   return groups.length;
 }
 export function printDialog(rows, p) {

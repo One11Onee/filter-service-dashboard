@@ -1,5 +1,6 @@
 import { esc as e, $, localDay } from "./store.js";
 import { dialog, input, check, options, table } from "./ui.js";
+import { motion } from "./motion.js";
 import { shortcuts } from "./calendar.js";
 import D from "./domain.js";
 export function edit(all, p, save, r, note = false) {
@@ -115,20 +116,53 @@ export function edit(all, p, save, r, note = false) {
     };
   }
 }
-export function history(events, row) {
+function historyContent(events,row) {
   if (row) events = events.filter(x => String(x.id) === String(row.id) &&
     ["notify","snooze","confirm","undo","restore"].includes(x.type));
-  dialog(
-    row ? "Contact history" : "Activity",
-    (row ? "<p>" + e(row.name) + " · " + e(row.item) + " · #" + e(row.id) +
+  return (row ? "<p>" + e(row.name) + " · " + e(row.item) + " · #" + e(row.id) +
       (row.contact ? "<br>Last notified " + e(row.contact) + " · " + e(row.by || "—") : "") +
       (row.snooze ? "<br>Snooze until " + e(row.snooze) : "") +
       "</p><small>Saved contacts for this filter in the latest 60 customer events.</small>" : "") +
     (events.length ? table(
       ["Time (MY)", "Filter ID", "Action", "By", "Source"],
       events.map((x) => [x.time, x.id, x.type, x.actor, x.source]),
-    ) : "<p>No matching activity.</p>"),
-  );
+    ) : "<p>No matching activity.</p>");
+}
+export function history(read,row,cached=null){
+  dialog(row?"Contact history":"Audit Log",
+    '<div class="activity-view"><div role="status" aria-live="polite"></div><div class="activity-content"></div></div>');
+  const host=$("modal").querySelector(".activity-view");
+  const status=host.firstElementChild,content=host.lastElementChild;
+  const active=()=>host.isConnected&&$("modal").open;
+  let html="";
+  function render(events){
+    const next=historyContent(events,row);
+    if(next===html)return;
+    const top=content.querySelector(".scroll")?.scrollTop||0;
+    content.innerHTML=html=next;
+    const sc=content.querySelector(".scroll");
+    if(sc)sc.scrollTop=top;
+    motion(content,[{opacity:.45,transform:"translateY(3px)"},{opacity:1,transform:"none"}],170);
+  }
+  async function sync(){
+    if(!active())return;
+    host.setAttribute("aria-busy","true");
+    status.innerHTML='<span class="ios-spinner" aria-hidden="true"></span>'+(html?"Updating…":"Loading activity…");
+    try{
+      const events=await read();
+      if(!active())return;
+      if(!Array.isArray(events))throw Error("Missing events");
+      render(events);
+      status.replaceChildren();
+    }catch{
+      if(!active())return;
+      status.textContent=html?"Showing earlier activity. Refresh failed.":"Couldn’t load activity.";
+      const retry=document.createElement("button");
+      retry.type="button";retry.textContent="Retry";retry.onclick=sync;status.append(retry);
+    }finally{if(active())host.setAttribute("aria-busy","false")}
+  }
+  if(cached)render(cached);
+  sync();
 }
 export function actionMenu(r, p, act) {
   const actions = {

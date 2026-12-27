@@ -10,7 +10,8 @@ function decorate(el) {
   }
   let k = el.dataset.symbol || el.dataset.next || el.dataset.act || el.id;
   let name = el.textContent.trim().toLowerCase();
-  let key = el.matches("h3") && el.closest("form")?.querySelector(".action-sheet") ? "more" : name.startsWith("it panel")
+  if(el.matches("h3") && el.closest("form")?.querySelector(".action-sheet"))return;
+  let key = name==="audit log"?"audit":name.startsWith("it panel")
     ? "panel"
     : name === "cancel"
       ? "close"
@@ -49,7 +50,7 @@ function decorate(el) {
 function enhance() {
   document
     .querySelectorAll(
-      "#modal h3,#modal button,#bulk button,#audit,#theme,#add,#refresh,#logout,#panel,#select,#printQuick,#tools summary,#tools button,#island button,[data-act=more],[data-act=group]",
+      "#modal h3,#modal button,#bulk button,#audit,#theme,#add,#refresh,#logout,#panel,#collapse,#reset,#select,#printQuick,#tools summary,#tools button,#island button,[data-act=more],[data-act=group]",
     )
     .forEach(decorate);
 }

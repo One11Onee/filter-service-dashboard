@@ -471,7 +471,7 @@ main {
   min-width: 150px;
   max-width: 260px;
 }
-.multi-select-btn span:first-child {
+.multi-select-btn span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1244,17 +1244,7 @@ textarea {
   border-color: var(--primary);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 12%, transparent);
 }
-[data-density="compact"] .kpi,
-[data-density="slim"] .kpi {
-  padding: 6px 8px;
-}
-[data-density="slim"] .kpi .val {
-  font-size: 15px;
-  margin-top: 1px;
-}
-[data-density="compact"] .kpi .val {
-  font-size: 18px;
-}
+
 .kpi .val {
   font-variant-numeric: tabular-nums;
 }
@@ -2469,3 +2459,21 @@ dialog .action-set.destructive button.menu,dialog .action-set.destructive button
 .ip details:not(.ip-person)[data-expanded=true] summary svg{transform:rotate(270deg)}
 .ip footer{transform-origin:center bottom}
 @media(prefers-reduced-motion:reduce){.ip details summary svg{transition:none!important}}
+
+#search,#modal #ipSearch{background-image:var(--search-icon);background-repeat:no-repeat;background-position:10px center;background-size:16px;padding-inline-start:33px}
+.controls-left .filter-icon{color:var(--muted);flex:none}
+.controls-left .multi-select-btn{gap:6px}
+.controls-left .multi-select-btn span{flex:1;text-align:left;min-width:0}
+.controls-left .combo-chevron{flex:none}
+#collapse .glyph{transition:transform .22s var(--ease-ios)}
+#collapse[data-closed=true] .glyph{transform:rotate(90deg)}
+#tools .action-set button[hidden]{display:none}
+#tools[open]>div{width:min(188px,85vw)}
+.activity-view{min-height:min(310px,44vh)}
+.activity-view [role=status]{display:flex;justify-content:center;align-items:center;gap:10px;color:var(--muted);font-size:13px;min-height:36px}
+.activity-view [role=status]:empty{display:none}
+.activity-view:has(.activity-content:empty) [role=status]{min-height:min(285px,40vh)}
+.activity-view .ios-spinner{width:18px;height:18px;border-width:2px;margin:0;flex:none}
+.activity-view .scroll{max-height:56vh;overflow:auto}
+.activity-view .activity-content>p:only-child{padding-block:60px;text-align:center;color:var(--muted)}
+@media(max-width:1150px){.controls-left .multi-select-btn{min-width:0;gap:4px}.controls-left .filter-icon{width:14px}}
