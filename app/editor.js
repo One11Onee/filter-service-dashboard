@@ -134,8 +134,30 @@ export function history(read,row,cached=null){
   const host=$("modal").querySelector(".activity-view");
   const status=host.firstElementChild,content=host.lastElementChild;
   const active=()=>host.isConnected&&$("modal").open;
-  let html="";
+  let html="", latest=[], loading=false;
+  const tools=document.createElement("div");
+  if(!row){
+    tools.className="audit-tools";
+    tools.innerHTML='<input type="search" placeholder="Search activity" aria-label="Search activity"><select aria-label="Filter by action"><option value="">All actions</option></select><button type="button">Refresh</button><small role="status"></small>';
+    host.insertBefore(tools,content);
+    tools.oninput=()=>render(latest);
+    tools.querySelector("button").onclick=sync;
+  }
   function render(events){
+    if(!row){
+      const select=tools.querySelector("select"), action=select.value;
+      if(latest!==events){
+        latest=events;
+        const actions=new Set(events.map(x=>x.type).filter(Boolean));
+        if(action)actions.add(action);
+        select.replaceChildren(new Option("All actions",""),...Array.from(actions).sort().map(a=>new Option(a,a)));
+        select.value=action;
+      }
+      const q=tools.querySelector("input").value.trim().toLowerCase();
+      events=events.filter(x=>(!action||x.type===action)&&
+        (!q||[x.time,x.actor,x.role,x.cid,x.id,x.type,x.source,x.reason,x.name].join(" ").toLowerCase().includes(q)));
+      tools.querySelector("small").textContent=events.length+" of "+latest.length;
+    }
     const next=historyContent(events,row);
     if(next===html)return;
     const top=content.querySelector(".scroll")?.scrollTop||0;
@@ -145,7 +167,8 @@ export function history(read,row,cached=null){
     motion(content,[{opacity:.45,transform:"translateY(3px)"},{opacity:1,transform:"none"}],170);
   }
   async function sync(){
-    if(!active())return;
+    if(!active()||loading)return;
+    loading=true;
     host.setAttribute("aria-busy","true");
     status.innerHTML='<span class="ios-spinner" aria-hidden="true"></span>'+(html?"Updating…":"Loading activity…");
     try{
@@ -159,7 +182,7 @@ export function history(read,row,cached=null){
       status.textContent=html?"Showing earlier activity. Refresh failed.":"Couldn’t load activity.";
       const retry=document.createElement("button");
       retry.type="button";retry.textContent="Retry";retry.onclick=sync;status.append(retry);
-    }finally{if(active())host.setAttribute("aria-busy","false")}
+    }finally{loading=false;if(active())host.setAttribute("aria-busy","false")}
   }
   if(cached)render(cached);
   sync();
@@ -178,6 +201,7 @@ export function actionMenu(r, p, act) {
     });
   else if (p.senior || p.role === "ADMIN_L") actions.archive = "Archive filter";
   else if (p.role === "ADMIN_A") actions.request = "Request deletion";
+  if(p.role==="IT" && !r.archived && r.approval!=="PENDING_DELETE")actions.request="Request deletion";
   const section=(title,keys,tone="")=>{
     const buttons=keys.filter(k=>actions[k]).map(k=>
       '<button type="button" class="menu" data-next="'+k+'">'+e(actions[k])+'</button>').join("");

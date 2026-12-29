@@ -8,6 +8,20 @@ const source = readFileSync('beta-src/gate.mjs','utf8')
   .replace('export async function onRequest','async function onRequest');
 const origin = 'https://itsaso.sqrtone.com';
 const admin = 'it@example.invalid';
+test("Denied Beta navigation is a private standalone logout page, API stays JSON",async()=>{
+  const ctx={URL,Response,createRemoteJWKSet:()=>({}),jwtVerify:async()=>({payload:{email:"other@example.invalid"}})};
+  vm.runInNewContext(source,ctx);
+  for(const path of ["/beta","/beta/","/beta/api"])for(const headers of [{},{"Cf-Access-Jwt-Assertion":"mock"}]){
+    const r=await ctx.onRequest({env,request:new Request(origin+path+"?secret=fakePrivateData",{headers})});
+    assert.equal(r.status,403);
+    assert.match(r.headers.get("cache-control"),/no-store/);
+    if(path.endsWith("api")){assert.equal((await r.json()).error,"IT access required");continue}
+    const html=await r.text();
+    assert.match(r.headers.get("content-type"),/text\/html/);
+    assert.match(html,/href="\/cdn-cgi\/access\/logout"/);
+    assert.doesNotMatch(html,/<script|fakePrivateData|example.invalid|dashboard\/main/);
+  }
+});
 const env = {
   BETA_ACCESS_CONFIG:JSON.stringify({issuer:'https://example.cloudflareaccess.com',audience:'a'.repeat(64),admin}),
   BETA_SPLIT_URL:'https://script.google.com/macros/s/test/exec',BETA_SPLIT_TOKEN:'split',

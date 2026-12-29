@@ -42,6 +42,42 @@ let p,
   reading = 0,
   epoch = 0,
   as = "";
+// A TEST preview changes only the view. Never forward a simulated identity to the bridge.
+let preview = null, owner = null, switching = false;
+const previewRoles = ["BOSS","ADMIN_H","ADMIN_A","ADMIN_L"];
+function describeRole(role,fields){
+  const label=String(fields["SIM_NAME_"+role]||"").trim() || role.replace("_"," ");
+  const access=code=>fields["SIM_ACCESS_"+role+"_"+code]||"—";
+  return {role,label,senior:["BOSS","ADMIN_H"].includes(role),
+    summary:"RED · "+access("RED")+"   /   GREEN · "+access("GREEN")};
+}
+function projectProfile(real){
+  owner=real;
+  if(!preview)return real;
+  return {...real,role:preview.role,senior:preview.senior,
+    it:false,admin:false,canEdit:false};
+}
+async function switchPreview(role){
+  const select=$("as"), stamp=epoch;
+  select.value=preview?.role||"IT";
+  if(switching || !owner?.it || !owner.beta || service!=="TEST")return;
+  if(q?.pending || changes.length)return toast("Save changes before previewing");
+  if(role!=="IT"&&!previewRoles.includes(role))return;
+  switching=true;
+  select.disabled=true;
+  try{
+    const fields=role==="IT"?null:(await warmSettings(request)).fields;
+    if(stamp!==epoch || !owner?.it || service!=="TEST")return;
+    if(q?.pending || changes.length || $("modal").open)return toast("Finish editing first");
+    preview=fields?describeRole(role,fields):null;
+    p=projectProfile(owner);
+    lastInput=null;
+    reset();
+    show();
+    select.focus();
+  }catch{toast("Could not load TEST permissions. Try again.")}
+  finally{switching=false;select.disabled=false}
+}
 const searchIcon=glyph("search").replace("currentColor","#8795a7").replace("<svg ",'<svg xmlns="http://www.w3.org/2000/svg" ');
 document.documentElement.style.setProperty("--search-icon",'url("data:image/svg+xml,'+encodeURIComponent(searchIcon)+'")');
 const checkMask=ICONS.check.replace("currentColor","black").replace("<svg ",'<svg xmlns="http://www.w3.org/2000/svg" ');
@@ -155,6 +191,7 @@ setInterval(() => {
 
 import { startRequest, startSession, renderTime, cacheResult } from "./performance.js";
 const request = (action, data = {}) => {
+  if(preview && !["read","settings"].includes(action))throw Error("Exit preview first");
   if (test() || demo) throw Error("Test mode is isolated");
   const target = service, stamp = epoch, start = performance.now();
   const end=startRequest(action);
@@ -198,7 +235,7 @@ function applyFilter(control){
 function redraw(prioritizeViewport=false) {
   const start=performance.now();
   p.today = localDay();
-  let predicted = server;
+  let predicted = preview && !p.senior ? server.filter(r=>!r.archived) : server;
   try {
     if(changes.length)predicted=(server===lastServer && changes===lastOps && lastDay===p.today)
       ? lastInput : D.apply(server,changes,p).rows;
@@ -264,7 +301,7 @@ function redraw(prioritizeViewport=false) {
   renderTime(start,prioritizeViewport===true?"filter":"first");
 }
 function notice(force = false) {
-  if (service === "TEST" && !p.canEdit && !p.dataWarning)
+  if (!preview && service === "TEST" && !p.canEdit && !p.dataWarning)
     p.dataWarning = p.beta && p.it ? "Records are read only · Review IT Panel → General" : "Read only. TEST data and settings cannot be changed here.";
   const k = "read:" + p.email + ":" + service;
   $("updates").hidden = !p.notice;
@@ -298,14 +335,21 @@ function show() {
   $("usageMultiSelect").hidden = p.green;
   $("appToolbar").hidden = false;
   $("panel").hidden = !p.it || (p.beta && service !== "TEST");
-  $("audit").hidden = !p.senior || (p.beta && service !== "TEST");
-  $("as").hidden = p.beta || !p.admin || test() || service === "TEST";
+  $("audit").hidden = !!preview || !p.senior || (p.beta && service !== "TEST");
+  $("as").hidden = p.beta ? !(service==="TEST" && owner?.it) : !p.admin || test() || service==="TEST";
+  if(p.beta){
+    $("as").value=preview?.role||"IT";
+    $("service").disabled=!!preview;
+    $("refresh").disabled=!!preview;
+    $("rolePreview").hidden=!preview;
+    if(preview)$("roleSummary").textContent=preview.label+" · Read-only preview   /   "+preview.summary;
+  }
   $("select").hidden = $("add").hidden = !p.canEdit;
   $("service").value = service;
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
   showKeys(p.email,!!p.beta);
-  $("user").title = "v2.0.0-beta.21.1";
+  $("user").title = "v2.0.0-beta.22";
   notice();
   redraw("opening");
 }
@@ -326,6 +370,8 @@ function scheduleSettings(){
 }
 async function load(target) {
   if (q?.pending) throw Error("Finish syncing before switching");
+  owner=preview=null;
+  $("rolePreview").hidden=$("as").hidden=true;
   $("service").disabled = true;
   $("panel").hidden = $("audit").hidden = $("add").hidden = true;
   $("island").querySelector("button")?.remove();
@@ -414,7 +460,7 @@ async function load(target) {
   }
   localStorage.setItem("last:" + session.email + ":" + session.role, service);
   if (!service) throw Error("No service access");
-  p = { ...session, green: service === "GREEN", service };
+  p = projectProfile({ ...session, green: service === "GREEN", service });
   $("service").innerHTML = options(p.sheets, service);
   for (const opt of $("service").options) {
     const v = opt.value;
@@ -427,6 +473,20 @@ async function load(target) {
     ["IT", "ADMIN_A", "ADMIN_H", "ADMIN_L", "BOSS"],
     as || "IT",
   );
+  if(p.beta && p.it && service==="TEST"){
+    const choices=$("as");
+    for(const opt of choices.options){
+      const role=opt.value;
+      opt.value=role;
+      opt.textContent="View as: "+role.replace("_"," ");
+    }
+    const labelRoles=()=>warmSettings(request).then(({fields})=>{
+      if(id!==epoch)return;
+      for(const opt of choices.options)if(opt.value!=="IT")
+        opt.textContent="View as: "+describeRole(opt.value,fields).label;
+    }).catch(()=>{});
+    choices.onfocus=choices.onpointerenter=labelRoles;
+  }else $("as").onfocus=$("as").onpointerenter=null;
   $("appToolbar").hidden = false;
   $("panel").hidden = !p.it || (p.beta && service !== "TEST");
   $("audit").hidden = $("as").hidden = true;
@@ -487,7 +547,7 @@ async function load(target) {
     const current = await request("read");
     if (id !== epoch) return;
     server = current.rows;
-    p = { ...current.profile, green: service === "GREEN", service };
+    p = projectProfile({ ...current.profile, green: service === "GREEN", service });
     await remember();
     if (id !== epoch) return;
   }
@@ -551,7 +611,7 @@ async function syncRecords() {
     throw err;
   }
   if (seq !== reading || id !== epoch || q.pending) return;
-  p = { ...result.profile, green: service === "GREEN", service };
+  p = projectProfile({ ...result.profile, green: service === "GREEN", service });
   if (service === "TEST" && !p.beta) p.canEdit = false;
   server = result.rows;
   await remember();
@@ -579,6 +639,7 @@ async function save(ops) {
     ticket = await q.push(ops);
   if (stamp === epoch) feedback?.();
   const undo = async () => {
+    if(preview)return toast("Exit preview first");
     lastUndo = null;
     if (stamp !== epoch) throw Error("Return to the original service");
     if (await q.cancel(ticket)) return toast("Change removed");
@@ -672,7 +733,9 @@ function handlers() {
     if (q?.pending) return toast("Finish syncing before switching");
     load(target).catch(error);
   };
+  $("exitPreview").onclick=()=>switchPreview("IT");
   $("as").onchange = (ev) => {
+    if(beta)return switchPreview(ev.target.value);
     if (q?.pending) {
       ev.target.value = as || "IT";
       return toast("Wait for sync");

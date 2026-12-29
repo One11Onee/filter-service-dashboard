@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="version" content="2.0.0-beta.21.1"><title>Filter Service &amp; Dispatch Dashboard</title>
+    <meta name="version" content="2.0.0-beta.22"><title>Filter Service &amp; Dispatch Dashboard</title>
     <link rel="stylesheet" href="/app/style.css" />
   </head>
   <body>
@@ -57,6 +57,7 @@
     <main>
       <div id="welcome" class="gate-box card">Welcome</div>
       <section id="workspace" hidden>
+        <div id="rolePreview" hidden><span id="roleSummary" role="status"></span><button id="exitPreview">Exit preview</button></div>
         <div id="notice" class="card" hidden></div>
         <div class="grid-kpis" id="metrics">
           <div class="kpi" tabindex="0" role="button" data-k="3">

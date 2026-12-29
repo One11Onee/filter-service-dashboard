@@ -28,6 +28,7 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
     if(path==="/logo.png")return route.fulfill({path:"logo.png"});
     if(path!=="/beta/api")return route.abort();
     const body=route.request().postDataJSON(), {action,sheet}=body;
+    assert.ok(!body.viewAs);
     requests.push(action);
     assert.equal(sheet,"TEST");
     if(offline && action==="save")return route.abort();
@@ -168,6 +169,27 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   const saved=run("settings").fields;
   assert.equal(saved.SIM_NAME_ADMIN_A,"Sample administrator");
   assert.equal(saved.SIM_ACCESS_ADMIN_A_RED,"View");
+  for(const role of ["ADMIN_A","ADMIN_H","ADMIN_L","BOSS"]){
+    await p.selectOption("#as",role);
+    await p.locator("#rolePreview").waitFor();
+    if(role==="ADMIN_A")assert.match(await p.innerText("#rolePreview"),/Sample administrator.*RED · View/);
+    for(const id of ["panel","audit","add","select"])assert.ok(await p.locator("#"+id).isHidden());
+    assert.equal(await p.locator("#grid [data-act=archive]").count(),0);
+    await p.keyboard.press("Shift+n");
+    assert.equal(await p.locator("dialog[open]").count(),0);
+    await p.click("#exitPreview");
+    await notify.waitFor();
+  }
+  await p.click("#audit");
+  await p.fill(".audit-tools input","no-such-record-000");
+  assert.match(await p.innerText(".audit-tools small"),/^0 of /);
+  await p.click(".audit-tools button");
+  await p.keyboard.press("Escape");
+  await p.locator("dialog[open]").waitFor({state:"hidden"});
+  await p.locator("#grid [data-act=more]").first().click({force:true});
+  await p.locator('[data-next=request]').waitFor();
+  await p.keyboard.press("Escape");
+  await p.locator("dialog[open]").waitFor({state:"hidden"});
   assert.equal(saved.PRINT,"0,1,2");
   assert.equal(saved.WEEKLY_DAY,"4");
   assert.equal(saved.DAILY_DISABLED,"TRUE");
