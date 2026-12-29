@@ -1,7 +1,7 @@
 import { keyboardOrigin } from "./transitions.js";
 import { reviewDrafts } from "./drafts.js";
 import { simulation, displayName } from "./simulation.js";
-import { showSnapshot } from "./snapshot.js";
+import { prepareSnapshot,verifiedAccount } from "./snapshot.js";
 import { ICONS, glyph } from "./icons.js";
 import D from "./domain.js";
 import {
@@ -245,6 +245,7 @@ function applyFilter(control){
   redraw(true);
   filterFeedback(control,$("grid"),$("count"));
 }
+let preparedRows;
 function redraw(prioritizeViewport=false) {
   const start=performance.now();
   p.today = localDay();
@@ -257,7 +258,8 @@ function redraw(prioritizeViewport=false) {
     $("sync").textContent = e.message;
   }
   if (predicted !== lastInput || lastDay !== p.today) {
-    rows = predicted.map((r) => D.view(r, p.today));
+    rows = (!changes.length && !preview && preparedRows?.(p,predicted)) || predicted.map((r) => D.view(r, p.today));
+    preparedRows=undefined;
     lastServer=server;
     lastOps=changes;
     lastInput = predicted;
@@ -330,11 +332,33 @@ function notice(force = false) {
     notice();
   };
 }
+function welcomeScreen(failure){
+  const host=$("welcome");
+  host.hidden=false;
+  host.innerHTML='<div class="welcome-overlay show"><div class="welcome-card"><img src="/logo.png" alt="Itsaso" class="welcome-logo"><h2 class="welcome-title"></h2><p class="welcome-sub" role="status"></p><div class="ios-spinner" aria-hidden="true"></div></div></div>';
+  const account=verifiedAccount().split("@")[0];
+  host.querySelector("h2").textContent=account?"Welcome, "+account:"Welcome";
+  const message=host.querySelector("p");
+  message.textContent="Loading your profile & records…";
+  if(!failure)return;
+  message.textContent="Sync failed · "+failure;
+  host.querySelector(".ios-spinner").remove();
+  const actions=document.createElement("div");
+  actions.className="welcome-actions";
+  for(const [label,action] of [["Retry","refresh"],["Log out","logout"]]){
+    const button=document.createElement("button");
+    button.type="button";button.textContent=label;
+    if(action==="refresh")button.className="primary";
+    button.onclick=()=>$(action).click();
+    actions.append(button);
+  }
+  message.after(actions);
+}
 function show() {
   $("workspace").hidden = false;
   const greeting=$("welcome").querySelector(".welcome-overlay");
   if(greeting){
-    greeting.querySelector("h2").textContent="Welcome, "+String(p.actor||p.email||"Back").split("@")[0];
+    if(!verifiedAccount())greeting.querySelector("h2").textContent="Welcome, "+String(p.actor||p.email||"Back").split("@")[0];
     greeting.querySelector("p").textContent="Your records are ready";
     greeting.style.pointerEvents="none";
     document.body.append(greeting);
@@ -365,7 +389,7 @@ function show() {
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
   showKeys(p.email,!!p.beta);
-  $("user").title = "v2.0.0-beta.23.1";
+  $("user").title = "v2.0.0-beta.23.2";
   notice();
   redraw("opening");
 }
@@ -411,10 +435,9 @@ async function load(target) {
   $("grid").replaceChildren();
   $("appToolbar").hidden = !beta || !$("service").options.length;
   $("welcome").hidden = false;
-  const coldWelcome=beta&&!localStorage.getItem("beta-has:"+target);
-  $("welcome").innerHTML=coldWelcome?
-    '<div class="welcome-overlay show"><div class="welcome-card"><img src="/logo.png" alt="" class="welcome-logo"><h2 class="welcome-title">Welcome</h2><p class="welcome-sub">Loading your profile &amp; records…</p><div class="ios-spinner"></div></div></div>':
-    '<div class="ios-spinner"></div>Syncing…';
+  preparedRows=undefined;
+  if(beta)welcomeScreen();
+  else $("welcome").innerHTML='<div class="ios-spinner"></div>Syncing…';
   if (test()) {
     $("service").disabled = false;
     p = {
@@ -458,12 +481,13 @@ async function load(target) {
   const cold = beta && !localStorage.getItem("beta-has:" + target);
   let initial=null, loading=true;
   if(beta && target==="TEST" && !cold && id===1)
-    showSnapshot(()=>loading && id===epoch).catch(()=>{});
+    prepareSnapshot(()=>loading && id===epoch).then(ready=>{
+      if(loading && id===epoch)preparedRows=ready;
+    }).catch(()=>{if(loading && id===epoch)cacheResult("Unavailable")});
   try{
     if(cold || (beta && target==="TEST"))initial=await request("read");
   }finally{
     loading=false;
-    $("snapshotPreview")?.remove();
   }
   let session = initial ? initial.profile : await request("session", { sheet: target || undefined });
   const requested = target;
@@ -1055,7 +1079,8 @@ function error(e) {
     $("appToolbar").hidden = false;
     $("panel").hidden = $("add").hidden = $("audit").hidden = $("as").hidden = true;
     syncUI("Sync failed · Retry");
-    $("welcome").textContent = e.message;
+    if(beta && !params.has("action"))welcomeScreen(e.message||"Unable to load records");
+    else $("welcome").textContent = e.message;
     if (!beta && !demo && !params.has("action")) {
       const link = document.createElement("a");
       link.href = "?demo";

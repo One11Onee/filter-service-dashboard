@@ -15,7 +15,8 @@ const deny = () => reply({ error: "IT access required" }, 403);
 function lockedPage() {
   return new Response(`<!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>IT access required · Itsaso</title><style>
+<title>IT access required · Itsaso</title><link rel="icon" type="image/png" href="/logo.png"><style>
+header img{vertical-align:middle;margin-right:6px}
 :root{color-scheme:light dark;--bg:#edf2fa;--card:#ffffffeb;--ink:#142139;--sub:#54647b;--line:#14264415;--blue:#0865da;--tint:#2678ee12}
 @media(prefers-color-scheme:dark){:root{--bg:#090f1b;--card:#141d2bef;--ink:#f4f7ff;--sub:#a9b9d0;--line:#ffffff17;--blue:#236cdb;--tint:#5093ff20}}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 50% 25%,var(--tint),transparent 65%),var(--bg);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink)}
@@ -28,13 +29,13 @@ p{color:var(--sub);margin:10px auto 25px;max-width:30ch}
 a{display:flex;align-items:center;gap:8px;justify-content:center;min-height:46px;border-radius:14px;font-weight:600;text-decoration:none;color:white;background:var(--blue);transition:transform .16s,filter .16s}
 a+a{margin-top:9px;color:var(--ink);background:var(--tint)}a:hover{filter:brightness(1.09)}a:active{transform:scale(.98)}a:focus-visible{outline:3px solid #5fa8ff;outline-offset:3px}
 @media(prefers-reduced-motion:no-preference){main{animation:enter .28s ease-out}@keyframes enter{from{opacity:0;transform:translateY(8px)}}}
-</style></head><body><main><header>Itsaso <small>Beta</small></header>
+</style></head><body><main><header><img src="/logo.png" alt="" width="24" height="24">Itsaso <small>Beta</small></header>
 <div class="lock"><svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="4"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg></div>
 <h1>IT access required</h1><p>Sign in with your IT account to open the Beta dashboard.</p>
 <a href="/cdn-cgi/access/logout"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>Log out</a>
 <a href="/beta/">Try again</a></main></body></html>`, {status:403,headers:{...headers,
     "Content-Type":"text/html;charset=utf-8",
-    "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"}});
+    "Content-Security-Policy":"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"}});
 }
 async function identity(request, env) {
   const jwt = request.headers.get("Cf-Access-Jwt-Assertion");

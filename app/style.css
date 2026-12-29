@@ -1185,12 +1185,12 @@ textarea {
 .draft-list span{min-width:0;overflow-wrap:anywhere}
 .draft-list small{display:block;margin-top:3px}
 .draft-list button,#reviewDrafts{color:var(--primary);border-radius:12px}
-main:has(#snapshotPreview) #welcome{margin:6px auto 12px;padding:10px}
-#snapshotPreview{pointer-events:none;opacity:.86;max-height:66vh;overflow:hidden}
-#snapshotPreview td{padding:12px;overflow-wrap:anywhere}
-#snapshotPreview table{width:100%;table-layout:fixed}
-#snapshotPreview caption{padding:14px;font-weight:600}
-@media print{#snapshotPreview,#reviewDrafts,#rolePreview{display:none!important}}
+.welcome-title,.welcome-sub{overflow-wrap:anywhere}
+.welcome-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+.welcome-actions button{min-height:40px;min-width:104px;border-radius:12px}
+#welcome:has(.welcome-overlay){background:none;border:0;box-shadow:none}
+#welcome .welcome-overlay{background:var(--bg)}
+@media print{#reviewDrafts,#rolePreview{display:none!important}}
 #exitPreview{border-radius:20px;background:var(--card);color:var(--text)}
 #as{max-width:165px;text-overflow:ellipsis}
 .audit-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}

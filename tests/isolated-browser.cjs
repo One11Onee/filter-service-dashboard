@@ -7,7 +7,7 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
  try {
   const p=await browser.newPage({viewport:{width:1366,height:768}});
   p.setDefaultTimeout(13000);
-  let offline=false,holdRead=false,releaseRead;
+  let offline=false,holdRead=false,releaseRead,failRead=false;
   const errors=[],requests=[];
   p.on("pageerror",e=>errors.push(e.message));
   // Exercise the mounted page and CSP with synthetic identity and local requests.
@@ -31,6 +31,7 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
     assert.ok(!body.viewAs);
     requests.push(action);
     if(action==="read"&&holdRead)await new Promise(resolve=>releaseRead=resolve);
+    if(action==="read"&&failRead)return route.fulfill({status:503,json:{error:"Test read unavailable"}});
     assert.equal(sheet,"TEST");
     if(offline && action==="save")return route.abort();
     const result=run(action,body);
@@ -48,7 +49,17 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   });
   const open=()=>p.goto("http://localhost/beta/");
   const notify=p.locator("#recordsTable [data-act=notify]").first();
+  const welcome=async()=>{
+    await p.waitForFunction(()=>document.querySelector("#welcome .welcome-logo")?.naturalWidth>0);
+    assert.equal(await p.innerText("#welcome .welcome-title"),"Welcome, it");
+    assert.equal(await p.locator('link[rel=icon]').getAttribute("href"),"/logo.png");
+    assert.ok(await p.locator("#welcome .ios-spinner").isVisible());
+    assert.equal(await p.locator("#snapshotPreview, #grid tbody").count(),0);
+  };
+  holdRead=true;
   await open();
+  await welcome();
+  holdRead=false;releaseRead();
   await notify.waitFor();
   await p.waitForFunction(()=>document.querySelector("#panel")&&!document.querySelector("#panel").hidden);
   await p.waitForTimeout(950);
@@ -172,8 +183,8 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   assert.equal(await p.locator("#as option[value=ADMIN_A]").textContent(),"View as: Sample administrator");
   holdRead=true;
   await p.reload();
-  await p.locator("#snapshotPreview").waitFor();
-  assert.equal(await p.locator("#snapshotPreview button").count(),0);
+  await p.waitForTimeout(300);
+  await welcome();
   holdRead=false;releaseRead();
   await notify.waitFor();
   assert.equal(requests.includes("session"),false);
@@ -283,6 +294,14 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   assert.equal(await p.locator("#welcome a").getAttribute("href"),"/beta/");
   assert.equal(data._Audit_Log.length,6);
   assert.equal(requests.filter(x=>x==="mailCommit").length,1);
+  failRead=true;
+  await open();
+  await p.getByText("Sync failed · Test read unavailable",{exact:true}).waitFor();
+  assert.equal(await p.locator("#snapshotPreview,#grid tbody,#welcome .ios-spinner").count(),0);
+  assert.ok(await p.getByRole("button",{name:"Log out",exact:true}).first().isVisible());
+  failRead=false;
+  await p.click("#welcome .primary");
+  await notify.waitFor();
   console.log("Isolated mounted UI passed",requests.join(","),calls(),"mock writes");
   for(let i=10;i<=149;i++){
     data.Customers.push([i,"Community Management "+i,"Fictional note for print checks"]);
