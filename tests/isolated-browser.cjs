@@ -53,6 +53,10 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   await p.waitForFunction(()=>document.querySelector("#panel")&&!document.querySelector("#panel").hidden);
   await p.waitForTimeout(950);
   assert.deepEqual(requests,["read","settings"]);
+  assert.equal(await p.locator("#as option[value=ADMIN_A]").textContent(),"View as: Atira");
+  assert.equal(await p.locator("#as option[value=ADMIN_H]").textContent(),"View as: Hafila");
+  assert.equal(await p.locator("#as option[value=ADMIN_L]").textContent(),"View as: Ms. Lai");
+  assert.notEqual(await p.locator("#as option[value=IT]").textContent(),"View as: IT");
   await p.click("#panel");
   await p.locator("[data-open=mail]").waitFor();
   assert.equal(requests.filter(x=>x==="settings").length,1);
@@ -165,6 +169,7 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   await p.click("dialog [type=submit]");
   await p.click("dialog [type=submit]");
   await p.locator("#notice").getByText("Got it").click();
+  assert.equal(await p.locator("#as option[value=ADMIN_A]").textContent(),"View as: Sample administrator");
   holdRead=true;
   await p.reload();
   await p.locator("#snapshotPreview").waitFor();
@@ -177,6 +182,7 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   const saved=run("settings").fields;
   assert.equal(saved.SIM_NAME_ADMIN_A,"Sample administrator");
   assert.equal(saved.SIM_ACCESS_ADMIN_A_RED,"View");
+  await p.waitForFunction(()=>document.querySelector("#as option[value=ADMIN_A]").textContent==="View as: Sample administrator");
   for(const role of ["ADMIN_A","ADMIN_H","ADMIN_L","BOSS"]){
     await p.selectOption("#as",role);
     await p.locator("#rolePreview").waitFor();

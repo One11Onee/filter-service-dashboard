@@ -1,4 +1,6 @@
-# Phase 2 · v2.0.0-beta.23 · RC1 发布前核对
+# Phase 2 · v2.0.0-beta.23.1 · RC1 发布前核对
+
+View as 显示 TEST 用户名，未设置时沿用 V1 默认显示名。角色编号仅作内部值。回退本次显示修复可恢复 main 的 586b7d25d6fc4d304769f2e89b4f9d1a76a5bff8 中 functions/beta/[[path]].js。
 
 **本次交付仅限 IT Beta，尚未批准切换正式版。** [进入 TEST](https://itsaso.sqrtone.com/beta/)
 

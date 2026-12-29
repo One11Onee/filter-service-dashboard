@@ -1,6 +1,6 @@
 import { keyboardOrigin } from "./transitions.js";
 import { reviewDrafts } from "./drafts.js";
-import { simulation } from "./simulation.js";
+import { simulation, displayName } from "./simulation.js";
 import { showSnapshot } from "./snapshot.js";
 import { ICONS, glyph } from "./icons.js";
 import D from "./domain.js";
@@ -48,6 +48,14 @@ let p,
 // A TEST preview changes only the view. Never forward a simulated identity to the bridge.
 let preview = null, owner = null, switching = false;
 const previewRoles = ["BOSS","ADMIN_H","ADMIN_A","ADMIN_L"];
+function labelUsers(fields){
+  if(!owner?.beta || !owner.it || service!=="TEST")return;
+  for(const opt of $("as").options){
+    const name=displayName(opt.value,fields,owner.actor);
+    opt.textContent="View as: "+name;
+    opt.title=name;
+  }
+}
 function projectProfile(real){
   owner=real;
   if(!preview)return real;
@@ -206,7 +214,11 @@ const request = (action, data = {}) => {
       " MYT · " + ((performance.now() - start)/1000).toFixed(2) + " s";
   };
   return api(action, { sheet: service, viewAs: as, ...data },(header,meta)=>{timing=header;report=meta}).then(
-    result => { track(true); return result; },
+    result => {
+      track(true);
+      if(action==="settings" && stamp===epoch && result?.fields)labelUsers(result.fields);
+      return result;
+    },
     error => { track(false); throw error; },
   );
 };
@@ -353,7 +365,7 @@ function show() {
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
   showKeys(p.email,!!p.beta);
-  $("user").title = "v2.0.0-beta.23";
+  $("user").title = "v2.0.0-beta.23.1";
   notice();
   redraw("opening");
 }
@@ -481,20 +493,16 @@ async function load(target) {
     opt.value = v;
   }
   $("as").innerHTML = options(
-    ["IT", "ADMIN_A", "ADMIN_H", "ADMIN_L", "BOSS"],
+    ["IT", ...previewRoles],
     as || "IT",
   );
   if(p.beta && p.it && service==="TEST"){
     const choices=$("as");
-    for(const opt of choices.options){
-      const role=opt.value;
-      opt.value=role;
-      opt.textContent="View as: "+role.replace("_"," ");
-    }
+    for(const opt of choices.options)opt.value=opt.value;
+    labelUsers();
     const labelRoles=()=>warmSettings(request).then(({fields})=>{
       if(id!==epoch)return;
-      for(const opt of choices.options)if(opt.value!=="IT")
-        opt.textContent="View as: "+simulation(opt.value,fields).label;
+      labelUsers(fields);
     }).catch(()=>{});
     choices.onfocus=choices.onpointerenter=labelRoles;
   }else $("as").onfocus=$("as").onpointerenter=null;
