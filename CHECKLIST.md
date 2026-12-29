@@ -1,4 +1,6 @@
-# Phase 2 · v2.0.0-beta.23.2 · RC1 发布前核对
+# Phase 2 · v2.0.0-beta.23.3 · RC1 发布前核对
+
+工作区显示时同步移除 Welcome。新增按钮统一显示 Add New，服务名称保留在顶部。分组 Edit 与 Confirm 按钮中心对齐。
 
 恢复带 Logo、已验证用户名和加载动画的 Welcome。首次进入和缓存刷新使用相同界面。上版 main 为 b9831c1fa284645fe77322ef4a3ae3624db36702。
 

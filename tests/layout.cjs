@@ -18,6 +18,18 @@ const {chromium}=require('playwright-core'),fs=require('node:fs'),assert=require
   await p.setViewportSize({width,height:width>1400?1080:800});
   for(const colorScheme of ['dark','light']){
    await p.emulateMedia({colorScheme});
+   const group=p.locator("#recordsTable tbody:has(.group-parent-row)").first();
+   const center=selector=>group.locator(selector).first().evaluate(el=>{
+     // Mobile hover can scroll the table horizontally. Measure against its own origin.
+     const box=el.getBoundingClientRect();return box.x+box.width/2-el.closest("table").getBoundingClientRect().x;
+   });
+   await p.mouse.move(1,1);
+   const edit=await center(".group-parent-row [data-act=edit]");
+   const check=await center("[data-act=confirm]");
+   assert.ok(Math.abs(edit-check)<1,JSON.stringify({width,edit,check}));
+   await group.locator("[data-act=confirm]").first().hover();
+   assert.ok(Math.abs(check-await center("[data-act=confirm]"))<1,"hover shifted Confirm");
+   assert.ok(Math.abs(edit-await center(".group-parent-row [data-act=edit]"))<1,"hover shifted Edit");
    await p.evaluate(()=>Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{}))));
    const m=await p.evaluate(()=>{
     const a=document.querySelector('#recordsTable .group-toggle-icon'),b=a.nextElementSibling.querySelector('b'),range=new Range();range.selectNodeContents(b);

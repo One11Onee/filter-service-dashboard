@@ -355,21 +355,10 @@ function welcomeScreen(failure){
   message.after(actions);
 }
 function show() {
-  $("workspace").hidden = false;
-  const greeting=$("welcome").querySelector(".welcome-overlay");
-  if(greeting){
-    if(!verifiedAccount())greeting.querySelector("h2").textContent="Welcome, "+String(p.actor||p.email||"Back").split("@")[0];
-    greeting.querySelector("p").textContent="Your records are ready";
-    greeting.style.pointerEvents="none";
-    document.body.append(greeting);
-    setTimeout(()=>greeting.classList.add("fade-out"),520);
-    setTimeout(()=>greeting.remove(),1020);
-  }
   $("welcome").hidden = true;
+  $("welcome").replaceChildren();
+  $("workspace").hidden = false;
   $("user").textContent = p.actor + (service === "TEST" ? " · TEST" : "");
-  $("addNewBtnText").textContent = test()
-    ? "Add New (Sample)"
-    : "Add New (" + service + ")";
   $("usageMultiSelect").hidden = p.green;
   $("appToolbar").hidden = false;
   $("panel").hidden = !p.it || (p.beta && service !== "TEST");
@@ -389,7 +378,7 @@ function show() {
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
   showKeys(p.email,!!p.beta);
-  $("user").title = "v2.0.0-beta.23.2";
+  $("user").title = "v2.0.0-beta.23.3";
   notice();
   redraw("opening");
 }

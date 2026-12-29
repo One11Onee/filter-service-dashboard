@@ -12,6 +12,8 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   let offline=false,holdAudit,failAudit=false;
   const auditGate=()=>new Promise(resolve=>holdAudit=resolve);
   const errors=[],requests=[];
+  let resume;
+  const firstRead=new Promise(resolve=>resume=resolve);
   p.on("pageerror",e=>errors.push(e.message));
   await p.route("**/*",async route=>{
     const path=new URL(route.request().url()).pathname;
@@ -20,6 +22,7 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
     if(path!=="/beta/api")return route.abort();
     const body=route.request().postDataJSON(), {action,sheet}=body;
     requests.push(action);
+    if(action==="read")await firstRead;
     assert.equal(sheet,"TEST");
     if(action==="audit" && holdAudit==="next")await auditGate();
     if(action==="audit" && failAudit)return route.fulfill({status:503,json:{error:"Unavailable"}});
@@ -42,8 +45,12 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   const open=()=>p.goto("http://localhost/beta/");
   const notify=p.locator("#recordsTable [data-act=notify]").first();
   await open();
-  await p.waitForFunction(()=>document.querySelector(".welcome-title")?.textContent.startsWith("Welcome, "));
+  await p.locator(".welcome-title").waitFor();
+  assert.match(await p.innerText(".welcome-title"),/^Welcome/);
+  resume();
   await notify.waitFor();
+  assert.equal(await p.locator(".welcome-overlay").count(),0);
+  assert.equal(await p.innerText("#addNewBtnText"),"Add New");
   await p.waitForFunction(()=>document.querySelector("#panel")&&!document.querySelector("#panel").hidden);
   const click=sel=>p.locator(sel).first().click({timeout:4000});
   const esc=()=>p.keyboard.press("Escape");

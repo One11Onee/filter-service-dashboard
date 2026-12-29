@@ -932,11 +932,6 @@ td.cell-changed {
 .welcome-overlay.show {
   display: flex;
 }
-.welcome-overlay.fade-out {
-  opacity: 0;
-  transform: scale(1.04);
-  pointer-events: none;
-}
 .welcome-card {
   background: var(--card);
   border: 1px solid var(--border);
@@ -2256,12 +2251,21 @@ dialog .scroll,
 }
 
 @media screen {
+  /* Reserve identical slots for hover-only More and missing notifications.
+     The group pencil sits above Confirm regardless of pointer state. */
+  :is(#recordsTable,#closingRows) .row-actions { --action-width:30px }
+  :is(#recordsTable,#closingRows) .row-actions > button.icon-only { width:var(--action-width);flex:none }
+  :is(#recordsTable,#closingRows) .group-parent-row .row-actions:has(> [data-act=edit])::after,
+  :is(#recordsTable,#closingRows) .row-actions:has(> [data-act=confirm]):not(:has(> [data-act=notify]))::before {
+    content:"";flex:0 0 var(--action-width);pointer-events:none;
+  }
   #recordsTable td.service-date { white-space:nowrap; font-variant-numeric:tabular-nums }
   #recordsTable td .row-actions { flex-wrap:nowrap; min-width:max-content }
 }
 @media screen and (max-width:1100px) {
   #recordsTable td .row-actions { gap:2px }
-  #recordsTable td .row-actions .icon-only { width:26px; min-width:26px; padding-inline:2px }
+  :is(#recordsTable,#closingRows) .row-actions { --action-width:26px }
+  #recordsTable td .row-actions .icon-only { min-width:26px; padding-inline:2px }
   #recordsTable td.service-date { padding-inline:2px }
 }
 @media screen and (min-width:760px) and (max-width:840px) {
@@ -2271,6 +2275,7 @@ dialog .scroll,
 }
 @media screen and (min-width:760px) and (max-width:860px) {
   #recordsTable { zoom:.9 }
+  :is(#recordsTable,#closingRows) .row-actions { --action-width:28px }
   #recordsTable td .row-actions .icon-only { min-height:28px; min-width:28px }
   #recordsTable th { overflow-wrap:anywhere; white-space:normal }
 }
