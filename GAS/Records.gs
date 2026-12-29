@@ -315,7 +315,7 @@ function writeBatch_(ss, code, ops, ctx, batch, checkedSet = null) {
     return { reload: true };
   return { delta: Array.from(delta.values()) };
 }
-function events_(ss, code, limit=Infinity, customer=null) {
+function events_(ss, code, limit=Infinity, customer=null, auditDetails=false) {
   const audit=ss.getSheetByName("_Audit_Log"), events=[];
   let end=audit.getLastRow();
   // Preserve exact latest-N semantics even with gaps and legacy audit rows.
@@ -324,12 +324,13 @@ function events_(ss, code, limit=Infinity, customer=null) {
     const n=Math.min(end-1,limit===Infinity?end-1:Math.max(512,limit-events.length));
     const start=end-n+1;
     const entries=audit.getRange(start,11,n,6).getValues();
-    const keys=audit.getRange(start,1,n,4).getValues();
+    const keys=audit.getRange(start,1,n,auditDetails?7:4).getValues();
     for(let i=n-1;i>=0 && events.length<limit;i--){
       const [batch,source,cid,type,actor]=entries[i];
       if(!type || (customer!==null && String(cid)!==customer))continue;
-      const [time,email,,id]=keys[i];
+      const [time,email,role,id,name,,reason]=keys[i];
       events.push({sheet:code,time:String(time),actor:actor||email,id:String(id),
+        ...(auditDetails?{role:String(role||""),name:String(name||""),reason:String(reason||"")} : {}),
         type,source,cid:String(cid),batch});
     }
     end-=n;

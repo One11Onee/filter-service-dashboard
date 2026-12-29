@@ -1,4 +1,7 @@
 import { keyboardOrigin } from "./transitions.js";
+import { reviewDrafts } from "./drafts.js";
+import { simulation } from "./simulation.js";
+import { showSnapshot } from "./snapshot.js";
 import { ICONS, glyph } from "./icons.js";
 import D from "./domain.js";
 import {
@@ -45,17 +48,12 @@ let p,
 // A TEST preview changes only the view. Never forward a simulated identity to the bridge.
 let preview = null, owner = null, switching = false;
 const previewRoles = ["BOSS","ADMIN_H","ADMIN_A","ADMIN_L"];
-function describeRole(role,fields){
-  const label=String(fields["SIM_NAME_"+role]||"").trim() || role.replace("_"," ");
-  const access=code=>fields["SIM_ACCESS_"+role+"_"+code]||"—";
-  return {role,label,senior:["BOSS","ADMIN_H"].includes(role),
-    summary:"RED · "+access("RED")+"   /   GREEN · "+access("GREEN")};
-}
 function projectProfile(real){
   owner=real;
   if(!preview)return real;
   return {...real,role:preview.role,senior:preview.senior,
-    it:false,admin:false,canEdit:false};
+    green:preview.service==="GREEN",it:false,admin:false,
+    canEdit:real.canEdit && preview.level==="Edit"};
 }
 async function switchPreview(role){
   const select=$("as"), stamp=epoch;
@@ -69,7 +67,8 @@ async function switchPreview(role){
     const fields=role==="IT"?null:(await warmSettings(request)).fields;
     if(stamp!==epoch || !owner?.it || service!=="TEST")return;
     if(q?.pending || changes.length || $("modal").open)return toast("Finish editing first");
-    preview=fields?describeRole(role,fields):null;
+    preview=fields?simulation(role,fields):null;
+    $("simService").value="";
     p=projectProfile(owner);
     lastInput=null;
     reset();
@@ -173,6 +172,8 @@ function syncUI(msg = syncState) {
           (seconds ? " · " + seconds + "s" : " pending")
       : msg || "Ready";
   b.hidden = !n;
+  $("reviewDrafts").hidden=!n || saving || !!failed || changes.some(op=>op.type==="reverse");
+  $("reviewDrafts").disabled=!!q?.reviewing;
   b.disabled = saving;
   b.textContent = failed ? "Retry" : "Save" + (n ? " (" + n + ")" : "");
   b.title = label;
@@ -235,7 +236,8 @@ function applyFilter(control){
 function redraw(prioritizeViewport=false) {
   const start=performance.now();
   p.today = localDay();
-  let predicted = preview && !p.senior ? server.filter(r=>!r.archived) : server;
+  const source=preview?.service?preview.rows:server;
+  let predicted = preview && !p.senior ? source.filter(r=>!r.archived) : source;
   try {
     if(changes.length)predicted=(server===lastServer && changes===lastOps && lastDay===p.today)
       ? lastInput : D.apply(server,changes,p).rows;
@@ -335,21 +337,23 @@ function show() {
   $("usageMultiSelect").hidden = p.green;
   $("appToolbar").hidden = false;
   $("panel").hidden = !p.it || (p.beta && service !== "TEST");
-  $("audit").hidden = !!preview || !p.senior || (p.beta && service !== "TEST");
+  $("audit").hidden = (!!preview && (!preview.service || !["Edit","View"].includes(preview.level))) || !p.senior || (p.beta && service !== "TEST");
   $("as").hidden = p.beta ? !(service==="TEST" && owner?.it) : !p.admin || test() || service==="TEST";
   if(p.beta){
     $("as").value=preview?.role||"IT";
     $("service").disabled=!!preview;
     $("refresh").disabled=!!preview;
     $("rolePreview").hidden=!preview;
-    if(preview)$("roleSummary").textContent=preview.label+" · Read-only preview   /   "+preview.summary;
+    if(preview)$("roleSummary").textContent=preview.label+" · "+(preview.service?
+      "Fictional data · "+(p.canEdit?"Local edits only":preview.level==="View"||preview.level==="Edit"?"Read only":"No access"):
+      "Read-only TEST   /   "+preview.summary);
   }
   $("select").hidden = $("add").hidden = !p.canEdit;
   $("service").value = service;
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
   showKeys(p.email,!!p.beta);
-  $("user").title = "v2.0.0-beta.22";
+  $("user").title = "v2.0.0-beta.23";
   notice();
   redraw("opening");
 }
@@ -438,10 +442,17 @@ async function load(target) {
     return;
   }
   syncUI("Syncing…");
-  // A cold read authenticates and supplies the current profile in one request.
-  // A warm visit must validate this account before showing any local rows.
+  // The TEST read includes the fresh profile. Never run session then read serially.
   const cold = beta && !localStorage.getItem("beta-has:" + target);
-  const initial = cold ? await request("read") : null;
+  let initial=null, loading=true;
+  if(beta && target==="TEST" && !cold && id===1)
+    showSnapshot(()=>loading && id===epoch).catch(()=>{});
+  try{
+    if(cold || (beta && target==="TEST"))initial=await request("read");
+  }finally{
+    loading=false;
+    $("snapshotPreview")?.remove();
+  }
   let session = initial ? initial.profile : await request("session", { sheet: target || undefined });
   const requested = target;
   if (id !== epoch) return;
@@ -483,7 +494,7 @@ async function load(target) {
     const labelRoles=()=>warmSettings(request).then(({fields})=>{
       if(id!==epoch)return;
       for(const opt of choices.options)if(opt.value!=="IT")
-        opt.textContent="View as: "+describeRole(opt.value,fields).label;
+        opt.textContent="View as: "+simulation(opt.value,fields).label;
     }).catch(()=>{});
     choices.onfocus=choices.onpointerenter=labelRoles;
   }else $("as").onfocus=$("as").onpointerenter=null;
@@ -495,7 +506,7 @@ async function load(target) {
   const lookup=performance.now();
   const snapshot = initial ? initial.rows : await cache("snapshot:" + key);
   if (id !== epoch) return;
-  cacheResult(initial?"Cold start":snapshot?"Hit":"Miss",initial?undefined:lookup);
+  if(!initial||cold)cacheResult(initial?"Cold start":snapshot?"Hit":"Miss",initial?undefined:lookup);
   if (service === "TEST" && !p.beta) p.canEdit = false;
   if (snapshot) server = snapshot;
   if (initial) await remember();
@@ -531,7 +542,7 @@ async function load(target) {
         );
         readbackWarning ||= mismatch;
         server = actual.rows;
-        p = { ...actual.profile, green: service === "GREEN", service };
+        p = projectProfile({ ...actual.profile, green: service === "GREEN", service });
       } else {
         const map = new Map(server.map((r) => [r.id, r]));
         reply.delta.forEach((r) => map.set(r.id, r));
@@ -565,7 +576,7 @@ async function remember() {
   const marker = "beta-has:" + service;
   await cache("snapshot:" + key, valid ? server : null);
   if (beta) {
-    if (valid) localStorage.setItem(marker, "1");
+    if (valid) localStorage.setItem(marker, String(Date.now()));
     else localStorage.removeItem(marker);
   }
 }
@@ -621,6 +632,15 @@ async function syncRecords() {
 }
 async function save(ops) {
   if (!p?.canEdit) throw Error("Read only");
+  if(preview){
+    const local=preview,undo=local.apply(ops,p);
+    f.selected.clear();f.select=false;
+    redraw();
+    toast("Simulation only",()=>{
+      if(preview===local && undo()){redraw();toast("Simulation undone")}
+    });
+    return;
+  }
   if (!q) throw Error("Wait for sync");
   if (
     !test() &&
@@ -643,6 +663,7 @@ async function save(ops) {
     lastUndo = null;
     if (stamp !== epoch) throw Error("Return to the original service");
     if (await q.cancel(ticket)) return toast("Change removed");
+    if (!ticket.batch.sent) return toast("Review remaining changes");
     if (test()) return toast("Already saved in Sample");
     if (q.blocked) throw Error("Resolve sync first");
     await q.push([
@@ -683,7 +704,7 @@ async function act(type, r) {
   if (type === "note" || type === "edit")
     return edit(rows, p, commit, r, type === "note");
   if (type === "history")
-    return showHistory(async()=>test()?testEvents.filter(x=>x.cid===r.cid).reverse():
+    return showHistory(async()=>preview?preview.events:test()?testEvents.filter(x=>x.cid===r.cid).reverse():
       (await request("history",{cid:r.cid})).events,r);
   return operate(type, [r], commit, p.calendar);
 }
@@ -727,6 +748,20 @@ function filter() {
   );
 }
 function handlers() {
+  $("reviewDrafts").onclick=()=>{
+    if(!q||preview||!changes.length||$("modal").open)return;
+    reviewDrafts(q,changes,next=>D.apply(server,next,p),()=>{
+      lastUndo=null;
+      $("island").querySelector("button")?.remove();
+      syncUI();
+    });
+  };
+  $("simService").onchange=()=>{
+    if(!preview)return;
+    preview.select($("simService").value);
+    p=projectProfile(owner);
+    reset();show();
+  };
   $("service").onchange = (ev) => {
     const target = ev.target.value;
     ev.target.value = service;
@@ -809,8 +844,11 @@ function handlers() {
   };
   $("audit").onclick = () => {
     if(!p?.senior || (p.beta&&service!=="TEST"))return;
-    showHistory(async()=>test()?[...testEvents].reverse():(await request("audit")).events,
-      null,p.beta&&p.it&&service==="TEST"?recentAudit():null);
+    if(preview)return showHistory(async()=>preview.events);
+    const names=new Map(server.map(r=>[String(r.cid),r.name]));
+    const enrich=events=>events?.map(x=>({...x,name:x.name||(names.has(String(x.cid))?names.get(String(x.cid))+" (current)":"")}));
+    showHistory(async()=>enrich(test()?[...testEvents].reverse():(await request("audit")).events),
+      null,p.beta&&p.it&&service==="TEST"?enrich(recentAudit()):null);
   };
   $("metrics").onclick = (ev) => {
     const b = ev.target.closest("[data-k]");

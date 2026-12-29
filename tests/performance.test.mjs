@@ -1,6 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {fixture} from "./split-fixture.mjs";
+test("only the authorized audit view includes saved name, role and reason",()=>{
+  const {data,run}=fixture(true);
+  data._Audit_Log.push(["t","test@example.invalid","IT","6","QA","archive","duplicate","before","after","1","batch","Test","1","archive","Tester","group"]);
+  const event=run("audit").events[0];
+  assert.equal(event.name,"QA");
+  assert.equal(event.role,"IT");
+  assert.equal(event.reason,"duplicate");
+  assert.equal(run("history",{cid:"1"}).events[0].reason,undefined);
+  assert.ok(!JSON.stringify(event).includes("before"));
+});
 
 test("latest audit skips gaps, scans older pages only when needed",()=>{
   const {box,data,run}=fixture(true);

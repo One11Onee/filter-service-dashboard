@@ -129,7 +129,8 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   await more.focus();await more.press("Enter");await wait(".action-sheet");
   if(process.env.SHOTS)await p.locator("#modal").screenshot({path:".test-build/actions.png",animations:"disabled"});
   assert.equal(await p.locator("#modal h3 svg").count(),0);
-  assert.equal(await p.locator(".action-sheet [data-next] svg").count(),5);
+  for(const key of ["snooze","date","history","edit","archive","request"])
+    assert.equal(await p.locator(".action-sheet [data-next="+key+"] svg").count(),1,key);
   await click("[data-next=snooze]");await wait("[data-day]");
   await click("#modal [data-symbol=back]");await wait(".action-sheet");await esc();
   await click(".group-label b");await expanded(false);

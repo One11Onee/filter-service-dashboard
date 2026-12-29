@@ -198,7 +198,7 @@ function dispatch_(b, isolated = null) {
     });
   }
   if (b.action === "audit" && senior)
-    return out({ events: events_(ss, code, 300).reverse() });
+    return out({ events: events_(ss, code, 300, null, splitTest && it).reverse() });
   Domain.check(it, "IT only");
   if (!isolated && b.action === "testMail") {
     sendTest_(ss, code, email, b.kind);

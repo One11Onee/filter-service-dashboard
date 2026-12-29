@@ -143,6 +143,9 @@ export function queue(key, send, onStatus, onCommit, delay = () => 10) {
     timer,
     deadline = 0,
     busy = false,
+    reviewing = false,
+    updating = false,
+    staging = 0,
     wait = 1000,
     halted = false,
     first = 0;
@@ -168,7 +171,7 @@ export function queue(key, send, onStatus, onCommit, delay = () => 10) {
     timer = setTimeout(flush, ms);
   }
   async function flush() {
-    if (busy || !list.length || halted) return;
+    if (busy || reviewing || updating || staging || !list.length || halted) return;
     clearTimeout(timer);
     deadline = 0;
     busy = true;
@@ -207,8 +210,37 @@ export function queue(key, send, onStatus, onCommit, delay = () => 10) {
         schedule(100);
       }
     },
+    // Lost acknowledgements must retry with their original, immutable payload.
+    beginReview() {
+      if (busy || staging || updating || reviewing || halted || !list.length ||
+          list.some(b=>b.sent || b.ops.some(op=>op.type==="reverse"))) return false;
+      reviewing=true;
+      clearTimeout(timer);
+      status("Reviewing");
+      return true;
+    },
+    endReview() {
+      if(!reviewing)return;
+      reviewing=false;
+      if(list.length && !halted) schedule(Math.max(1000,Number(delay())*1000));
+      status(halted?"Waiting to sync":list.length?"Pending":"");
+    },
+    get reviewing(){return reviewing},
+    async removeDrafts(remove,validate) {
+      if(!reviewing || busy || updating || staging || list.some(b=>b.sent))throw Error("Cannot change this batch");
+      const before=list;
+      const next=list.map(b=>({...b,ops:b.ops.filter(op=>!remove.has(op))})).filter(b=>b.ops.length);
+      const remaining=next.flatMap(b=>b.ops);
+      if(remaining.length)validate(remaining);
+      updating=true;
+      list=next;
+      try{await save()}catch(err){list=before;halted=true;throw err}
+      finally{updating=false}
+      if(!list.length){first=0;clearTimeout(timer)}
+      status(list.length?"Reviewing":"");
+    },
     get seconds() {
-      return busy || halted || !list.length
+      return busy || reviewing || halted || !list.length
         ? 0
         : Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
     },
@@ -219,6 +251,7 @@ export function queue(key, send, onStatus, onCommit, delay = () => 10) {
       return halted;
     },
     async push(ops) {
+      if (reviewing || updating) throw Error("Finish reviewing changes first");
       if (halted) throw Error("Resolve sync first");
       const tail = list.at(-1);
       const batch =
@@ -231,6 +264,7 @@ export function queue(key, send, onStatus, onCommit, delay = () => 10) {
           ? tail
           : { ops: [], batch: crypto.randomUUID(), sent: false };
       if (batch !== tail) list.push(batch);
+      staging++;
       batch.ops.push(...ops);
       try {
         await save();
@@ -238,6 +272,9 @@ export function queue(key, send, onStatus, onCommit, delay = () => 10) {
         batch.ops.splice(-ops.length);
         if (!batch.ops.length) list.pop();
         throw err;
+      } finally {
+        staging--;
+        if(!staging && list.length && !busy && !halted && !reviewing) schedule(Math.max(0,deadline-Date.now()));
       }
       first ||= Date.now();
       schedule(
@@ -253,6 +290,7 @@ export function queue(key, send, onStatus, onCommit, delay = () => 10) {
       return { batch, ops };
     },
     async cancel({ batch, ops }) {
+      if(reviewing || updating || staging)throw Error("Finish reviewing changes first");
       if (
         batch.sent ||
         list.at(-1) !== batch ||
@@ -278,6 +316,7 @@ export function queue(key, send, onStatus, onCommit, delay = () => 10) {
       return true;
     },
     retry() {
+      if(reviewing || updating)return;
       halted = false;
       return flush();
     },

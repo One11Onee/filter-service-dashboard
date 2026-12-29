@@ -78,7 +78,8 @@ export async function onRequest({ request, env }) {
     const csp="default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "+
       "script-src 'nonce-"+nonce+"' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; "+
       "img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; form-action 'none'";
-    return new Response(html.replaceAll("<script ", '<script nonce="'+nonce+'" '), {
+    const verified=html.replace("<head>",()=>'<head><meta name="verified-it" content="'+encodeURIComponent(email)+'">');
+    return new Response(verified.replaceAll("<script ", '<script nonce="'+nonce+'" '), {
       headers: { ...headers, "Content-Security-Policy":csp, "Content-Type": "text/html;charset=utf-8" },
     });
   }

@@ -124,8 +124,10 @@ function historyContent(events,row) {
       (row.snooze ? "<br>Snooze until " + e(row.snooze) : "") +
       "</p><small>Saved contacts for this filter in the latest 60 customer events.</small>" : "") +
     (events.length ? table(
-      ["Time (MY)", "Filter ID", "Action", "By", "Source"],
-      events.map((x) => [x.time, x.id, x.type, x.actor, x.source]),
+      row?["Time (MY)", "Filter ID", "Action", "By", "Source"]:
+        ["Time (MY)","Customer No.","Customer","Filter ID","Action","By","Role","Reason","Source"],
+      events.map((x) => row?[x.time,x.id,x.type,x.actor,x.source]:
+        [x.time,x.cid||"—",x.name||"—",x.id,x.type,x.actor,x.role||"—",x.reason||"—",x.source]),
     ) : "<p>No matching activity.</p>");
 }
 export function history(read,row,cached=null){

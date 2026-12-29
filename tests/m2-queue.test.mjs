@@ -3,6 +3,31 @@ import assert from 'node:assert/strict';
 import { queue } from '../app/store.js';
 import { setTimeout as wait } from 'node:timers/promises';
 const noop=()=>{};
+test("review pauses send, removes only selected operations and resumes unchanged dependencies",async()=>{
+  const sent=[],q=queue(null,b=>sent.push(...b.ops),noop,noop);
+  const a=op(1),b=op(2);
+  await q.push([a,b]);
+  assert.ok(q.beginReview());
+  await q.retry();
+  await assert.rejects(q.push([op(3)]));
+  await assert.rejects(q.removeDrafts(new Set([a]),()=>{throw Error("dependency")}),/dependency/);
+  await q.removeDrafts(new Set([a]),rows=>assert.deepEqual(rows,[b]));
+  assert.equal(sent.length,0);
+  q.endReview();await q.retry();
+  assert.deepEqual(sent,[b]);
+});
+test("discard all is local, failed or in-flight batches stay immutable",async()=>{
+  let calls=0;
+  const q=queue(null,()=>{calls++;assert.equal(q.beginReview(),false);if(calls===1)throw Error("offline")},noop,noop);
+  const one=op(1);
+  await q.push([one]);assert.ok(q.beginReview());
+  await q.removeDrafts(new Set([one]),noop);
+  q.endReview();await q.retry();
+  assert.equal(calls,0);assert.equal(q.pending,false);
+  await q.push([op(2)]);await q.retry();
+  assert.equal(q.beginReview(),false);
+  await q.retry();assert.equal(calls,2);
+});
 const op=i=>({id:String(i),type:'notify',group:crypto.randomUUID()});
 test('manual save batches 20 edits, resetting the clock', async()=>{
   const writes=[];

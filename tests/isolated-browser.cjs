@@ -7,7 +7,7 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
  try {
   const p=await browser.newPage({viewport:{width:1366,height:768}});
   p.setDefaultTimeout(13000);
-  let offline=false;
+  let offline=false,holdRead=false,releaseRead;
   const errors=[],requests=[];
   p.on("pageerror",e=>errors.push(e.message));
   // Exercise the mounted page and CSP with synthetic identity and local requests.
@@ -30,9 +30,11 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
     const body=route.request().postDataJSON(), {action,sheet}=body;
     assert.ok(!body.viewAs);
     requests.push(action);
+    if(action==="read"&&holdRead)await new Promise(resolve=>releaseRead=resolve);
     assert.equal(sheet,"TEST");
     if(offline && action==="save")return route.abort();
     const result=run(action,body);
+    if(action==="settings")result.fields.SIM_ACCESS_ADMIN_H_RED="Edit";
     if(process.env.SHOTS && action==="settings"){
       delete result.health["Calendar 2026"];
       delete result.health["Calendar 2027"];
@@ -163,7 +165,13 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   await p.click("dialog [type=submit]");
   await p.click("dialog [type=submit]");
   await p.locator("#notice").getByText("Got it").click();
-  await p.reload();await notify.waitFor();
+  holdRead=true;
+  await p.reload();
+  await p.locator("#snapshotPreview").waitFor();
+  assert.equal(await p.locator("#snapshotPreview button").count(),0);
+  holdRead=false;releaseRead();
+  await notify.waitFor();
+  assert.equal(requests.includes("session"),false);
   assert.equal(await p.locator("#notice").isVisible(),false);
   assert.equal(run("settings").fields.AUTOSAVE_SECONDS,"4");
   const saved=run("settings").fields;
@@ -177,6 +185,19 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
     assert.equal(await p.locator("#grid [data-act=archive]").count(),0);
     await p.keyboard.press("Shift+n");
     assert.equal(await p.locator("dialog[open]").count(),0);
+    const saves=requests.filter(x=>x==="save").length;
+    await p.selectOption("#simService","RED");
+    if(role==="ADMIN_H"){
+      await notify.click();
+      await p.click("#audit");
+      await p.getByText("Simulation",{exact:true}).first().waitFor();
+      await p.keyboard.press("Escape");
+      await p.locator("dialog[open]").waitFor({state:"hidden"});
+    }else if(role==="ADMIN_A"){
+      assert.equal(await notify.count(),0);
+      assert.ok((await p.locator("#grid tbody").count())>0);
+    }
+    assert.equal(requests.filter(x=>x==="save").length,saves);
     await p.click("#exitPreview");
     await notify.waitFor();
   }
@@ -196,6 +217,16 @@ const {chromium}=require("playwright-core"),fs=require("node:fs"),assert=require
   assert.equal(saved.HOLIDAY_EXTRA,"2027-02-19");
   assert.ok(!requests.includes("report"));
   const trash=p.locator("#grid [data-act=archive]").first();
+  const beforeReview=await notify.count();
+  await notify.click();await notify.click();
+  await p.click("#reviewDrafts");
+  await p.locator(".draft-list button").first().click();
+  await p.waitForFunction(()=>document.querySelectorAll(".draft-list li").length===1);
+
+  await p.click("#dropDrafts");
+  await p.locator("#sync").waitFor({state:"hidden"});
+  assert.equal(await notify.count(),beforeReview);
+  assert.equal(requests.filter(x=>x==="save").length,0);
   const count=await p.locator("#grid [data-act=archive]").count();
   await trash.click();
   assert.equal(await p.locator('[name=reason]').getAttribute("required"),null);
