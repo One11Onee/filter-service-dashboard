@@ -1,6 +1,11 @@
 # Filter Service & Dispatch System
 
-Internal web dashboard and automated daily reminder pipeline for water filter maintenance (`RED` and `GREEN` service sheets).
+Internal web dashboard and automated daily reminder pipeline for water filter maintenance across two service forms.
+
+| Service code | Form |
+| --- | --- |
+| `RED` | Filter Form |
+| `GREEN` | Service Form |
 
 ## Stack
 - **Frontend**: `index.html` on Cloudflare Pages (`https://itsaso.sqrtone.com`) with Cloudflare Zero Trust
