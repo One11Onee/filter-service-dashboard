@@ -1,0 +1,2489 @@
+// Domain.gs
+// Single source for Apps Script, the browser view and the disconnected simulator.
+var Domain = (function () {
+  const statuses = [
+    "REPLACEMENT REQUIRED",
+    "Pending Notification",
+    "Normal",
+    "Archived",
+  ];
+  const iso = (d) => d.toISOString().slice(0, 10);
+  function check(ok, message) {
+    if (!ok) throw Error(message);
+  }
+  function date(s) {
+    return (
+      /^\d{4}-\d\d-\d\d$/.test(s) &&
+      !isNaN(Date.parse(s)) &&
+      iso(new Date(s)) === s
+    );
+  }
+  function add(s, n) {
+    return iso(new Date(Date.parse(s) + 86400000 * n));
+  }
+  function due(r) {
+    if (!date(r.last) || !(r.days > 0 && r.days <= 36500)) return "";
+    const d = add(r.last, r.days),
+      w = new Date(d).getUTCDay();
+    return add(d, w === 0 ? -2 : w === 6 ? -1 : 0);
+  }
+  function view(r, today) {
+    const next = due(r),
+      notify = next ? add(next, -14) : "";
+    const status = r.archived
+      ? 3
+      : !next || today < notify
+        ? 2
+        : today > next
+          ? 0
+          : 1;
+    return {
+      ...r,
+      next,
+      notify,
+      status,
+      late:
+        status === 0 ? (Date.parse(today) - Date.parse(next)) / 86400000 : 0,
+    };
+  }
+  const fields = [
+    "name",
+    "remark",
+    "item",
+    "last",
+    "days",
+    "usage",
+    "notified",
+    "contact",
+    "by",
+    "snooze",
+    "archived",
+    "approval",
+  ];
+  const edit = ["name", "remark", "item", "last", "days", "usage"];
+  function apply(rows, ops, ctx) {
+    const { today, actor, senior, role } = ctx;
+    const map = new Map(rows.map((r) => [String(r.id), { ...r }]));
+    let max = Math.max(0, ...rows.map((r) => Number(r.id) || 0));
+    const changes = [],
+      newGroups = new Map();
+    let nextNo = Math.max(ctx.maxCustomerNo || 0, ...rows.map((r) => Number(r.cid) || 0));
+    check(
+      Array.isArray(ops) && ops.length > 0 && ops.length <= 200,
+      "Select 1–200 records",
+    );
+    for (const op of ops) {
+      const { type, values = {}, base = {} } = op;
+      if (type === "reverse") continue;
+      const fresh = type === "create";
+      const id = String(fresh ? ++max : op.id);
+      const old = map.get(id);
+      check(fresh || old, "Missing filter " + id);
+      let cid = op.cid;
+      if (fresh) {
+        if (!cid || String(cid).startsWith("C")) {
+          const tmp = cid || id;
+          if (!newGroups.has(tmp)) newGroups.set(tmp, String(++nextNo));
+          cid = newGroups.get(tmp);
+        } else
+          check(
+            rows.some((x) => x.cid === cid && !x.archived),
+            "Unknown customer",
+          );
+      }
+      const r = fresh
+        ? {
+            id,
+            cid,
+            approval: "",
+            usage: true,
+            archived: false,
+            notified: false,
+            contact: "",
+            by: "",
+            snooze: "",
+            remark: "",
+            item: "",
+          }
+        : { ...old };
+      const match = (keys) =>
+        check(
+          keys.every((k) => r[k] === base[k]),
+          "Conflict on #" + id + " — refresh and review",
+        );
+      if (!fresh) {
+        match(["cid", "archived"]);
+        if (["confirm", "notify", "snooze"].includes(type)) match(["revision"]);
+        if (ctx.source === "Email") match(["revision"]);
+        check(
+          !r.archived || type === "restore" || type === "revert",
+          "Archived record",
+        );
+      }
+      if (type === "update" || fresh) {
+        const keys = edit.filter((k) => Object.hasOwnProperty.call(values, k));
+        if (!fresh) match(keys);
+        keys.forEach((k) => (r[k] = values[k]));
+        if (fresh || keys.includes("last") || keys.includes("days"))
+          check(
+            date(r.last) &&
+              Number.isInteger(r.days) &&
+              r.days > 0 &&
+              r.days <= 36500,
+            "Invalid date or cycle",
+          );
+      } else if (type === "revert") {
+        match(["revision", ...fields]);
+        if (values.archived !== r.archived && values.archived === false)
+          check(senior, "Approval required");
+        Object.assign(r, values);
+      } else if (type === "undo") {
+        const keys = fields.filter((k) =>
+          Object.hasOwnProperty.call(values, k),
+        );
+        check(
+          keys.every((k) =>
+            ["last", "snooze", "by", "contact", "notified"].includes(k),
+          ),
+          "Cannot undo this action",
+        );
+        match(keys);
+        keys.forEach((k) => (r[k] = values[k]));
+      } else if (["confirm", "notify", "snooze"].includes(type)) {
+        match(["last", "days", "notified", "contact", "snooze", "item"]);
+        if (type === "confirm") {
+          check(
+            date(op.date) && op.date <= today && op.date >= r.last,
+            "Check confirmation date",
+          );
+          r.last = op.date;
+          r.notified = false;
+          r.contact = "";
+          r.by = "";
+          r.snooze = "";
+        } else if (type === "notify") {
+          r.notified = true;
+          r.contact = today;
+          r.by = actor;
+          r.snooze = "";
+        } else {
+          check(date(op.date) && op.date > today, "Choose a future date");
+          r.snooze = op.date;
+          r.notified = false;
+        }
+      } else {
+        match(["approval"]);
+        if (type === "request") {
+          check(role === "ADMIN_A" || role === "IT", "Cannot request");
+          r.approval = "PENDING_DELETE";
+        } else {
+          check(
+            senior || (type === "archive" && role === "ADMIN_L"),
+            "Approval required",
+          );
+          if (["approve", "reject"].includes(type))
+            check(r.approval === "PENDING_DELETE", "Request closed");
+          if (type === "reject") r.approval = "REJECTED";
+          else {
+            check(
+              ["restore", "approve", "archive"].includes(type),
+              "Unknown operation",
+            );
+            r.archived = type !== "restore";
+            r.notified = r.archived;
+            r.approval = r.archived ? "APPROVED_ARCHIVED" : "";
+          }
+        }
+      }
+      check(
+        typeof r.name === "string" &&
+          r.name.trim() &&
+          r.name.length <= 250 &&
+          typeof r.remark === "string" &&
+          r.remark.length <= 4000 &&
+          typeof r.item === "string" &&
+          r.item.length <= 500 &&
+          typeof r.usage === "boolean",
+        "Invalid customer fields",
+      );
+      check(
+        typeof r.cid === "string" && /^[\w-]{1,90}$/.test(r.cid),
+        "Invalid customer number",
+      );
+      if (!fresh && fields.every((k) => r[k] === old[k])) continue;
+      map.set(id, r);
+      changes.push({
+        group: op.group || "",
+        type,
+        before: old,
+        after: { ...r },
+        reason: String(op.reason || "").slice(0, 400),
+      });
+    }
+    return { rows: Array.from(map.values()), changes };
+  }
+  function calendar(cfg, cached = {}) {
+    const list = key => String(cfg[key] || "").split(",").map(s => s.trim()).filter(Boolean);
+    const years = Object.keys(cached).filter(y => Array.isArray(cached[y]) &&
+      cached[y].length >= 10 && cached[y].every(v => date(v) && v.startsWith(y)));
+    return { off: list("HOLIDAY_EXTRA").concat(...years.map(y => cached[y])),
+      work: list("WORK_EXTRA"), years };
+  }
+  function validateSettings(cfg) {
+    const c = calendar(cfg);
+    check([...c.off, ...c.work].every(date), "Use comma-separated YYYY-MM-DD dates");
+    check(!c.work.some(d => c.off.includes(d)), "Remove conflicting workday overrides");
+    check(!cfg.NOTICE_START || date(cfg.NOTICE_START), "Check notice start");
+    check(!cfg.NOTICE_END || date(cfg.NOTICE_END), "Check notice end");
+    check(!cfg.NOTICE_START || !cfg.NOTICE_END || cfg.NOTICE_START <= cfg.NOTICE_END,
+      "Notice ends before it starts");
+    check(/^[0-9]+$/.test(cfg.HIGHLIGHT ?? "0") && Number(cfg.HIGHLIGHT || 0) <= 36500,
+      "Enter 0–36500 days for highlighting");
+    check(/^[1-6]$/.test(cfg.WEEKLY_DAY ?? "1"), "Select Monday to Saturday");
+    check(/^[0123](,[0123])*$/.test(cfg.PRINT), "Select a default print status");
+    check(/^(?:[1-9]|[1-5][0-9]|60)$/.test(cfg.AUTOSAVE_SECONDS ?? "10"),
+      "Choose 1 to 60 seconds");
+  }
+  function summarize(events) {
+    const byUser = new Map();
+    for (const e of events) {
+      if (
+        e.test || e.source === "Test" || e.sheet === "TEST" ||
+        ![
+          "notify",
+          "confirm",
+          "create",
+          "update",
+          "archive",
+          "approve",
+          "snooze",
+          "undo",
+          "restore",
+          "request",
+          "reject",
+        ].includes(e.type)
+      )
+        continue;
+      if (!byUser.has(e.actor))
+        byUser.set(e.actor, {
+          actor: e.actor,
+          email: 0,
+          web: 0,
+          notify: 0,
+          confirm: 0,
+          create: 0,
+          update: 0,
+          archive: 0,
+          batches: new Set(),
+          clients: new Set(),
+          filters: new Set(),
+          customers: new Set(),
+          confirmed: new Set(),
+        });
+      const u = byUser.get(e.actor);
+      if (e.batch) u.batches.add(e.sheet + ":" + e.batch);
+      if (e.cid) u.clients.add(e.sheet + ":" + e.cid);
+      if (e.id) u.filters.add(e.sheet + ":" + e.id);
+      if (["notify", "confirm"].includes(e.type)) {
+        u[e.source === "Email" ? "email" : "web"]++;
+        u[e.type === "notify" ? "customers" : "confirmed"].add(
+          e.sheet + ":" + e.cid,
+        );
+      }
+      const key = e.type === "approve" ? "archive" : e.type;
+      u[key] = (u[key] || 0) + 1;
+    }
+    return Array.from(byUser.values(), (u) => ({
+      ...u,
+      batches: u.batches.size,
+      clients: u.clients.size,
+      filters: u.filters.size,
+      customers: u.customers.size,
+      confirmed: u.confirmed.size,
+    }));
+  }
+  return { calendar, validateSettings, check, date, add, view, apply, summarize, statuses, fields, edit };
+})();
+
+
+// Split.gs
+// M1. Pure transformations on Sheets API UNFORMATTED_VALUE arrays.
+// No sheet writes. Read formulas as cached values for reconciliation only.
+function splitPlan_(source, service, options = {}) {
+  if (!["RED", "GREEN", "TEST"].includes(service)) throw Error("Unknown service");
+  const [header, ...rows] = source;
+  const names = header.map(x => String(x || "").trim());
+  const fid = names.indexOf("Filter ID");
+  const green = service === "GREEN";
+  const required = ["Name", "Remark", "Last Changed Date", "Change Cycle (Days)",
+    "Next Change Date", "Notification Date", "Status", "Notification Status",
+    ...(green ? ["Phone Number"] : ["Filter / Service Name", "Machine Usage"])];
+  if (!["No.", "ID", "第 1 列", ""].includes(names[0]) ||
+      required.some(x => !names.includes(x)) ||
+      new Set(names).size !== names.length || names.includes("Customer No.") ||
+      (service === "TEST" && fid < 1)) throw Error("Unexpected source columns");
+  const name = names.indexOf("Name"), note = names.indexOf("Remark");
+  const kept = names.map((_, i) => i).filter(i => ![0, name, note, fid].includes(i));
+  const customers = [["No.", "Name", "Remark"]];
+  const filters = [["Filter ID", "Customer No.", ...kept.map(i => names[i])]];
+  const people = new Map(), ids = new Set(), candidates = new Map();
+  const reserved = [], review = [], mapping = [], variants = [];
+  const key = x => String(x).trim().toLowerCase();
+  const valid = x => /^[1-9]\d*$/.test(String(x)) && Number.isSafeInteger(Number(x));
+  const empty = x => x == null || x === "";
+  rows.forEach((row, index) => {
+    const n = index + 2;
+    if (row.slice(names.length).some(x => !empty(x))) throw Error("Extra data at " + n);
+    if (empty(row[name]) || !key(row[name])) {
+      if (row.slice(1).some(x => !empty(x))) throw Error("Unnamed data at " + n);
+      if (!empty(row[0])) reserved.push(n);
+      return;
+    }
+    const id = row[fid < 0 ? 0 : fid];
+    if (!valid(id) || ids.has(String(id))) throw Error("Check Filter ID at " + n);
+    ids.add(String(id));
+    // Legacy GREEN numbers can change when someone removes a row.
+    // Never infer a cross-version identity or merge by name.
+    const cid = fid >= 0 ? row[0] : (options.customerByFilter?.[id] ?? id);
+    if (!valid(cid)) throw Error("Check No. at " + n);
+    const k = String(cid), prior = people.get(k);
+    const remark = row[note] ?? "";
+    if (prior) {
+      if (key(prior[1]) !== key(row[name]) || prior[2] !== remark)
+        throw Error("Conflicting customer details at " + n);
+      if (prior[1] !== row[name]) variants.push(n);
+    } else {
+      const person = [cid, row[name], remark];
+      customers.push(person);
+      people.set(k, person);
+    }
+    const group = candidates.get(key(row[name])) || new Set();
+    group.add(k);
+    candidates.set(key(row[name]), group);
+    const last = row[names.indexOf("Last Changed Date")];
+    if (!Number.isFinite(last) || last <= 0 || last >= 2958466)
+      review.push({ row: n, field: "Last Changed Date" });
+    const days = Number(row[names.indexOf("Change Cycle (Days)")]);
+    if (!Number.isInteger(days) || days < 1 || days > 36500)
+      review.push({ row: n, field: "Change Cycle (Days)" });
+    filters.push([id, cid, ...kept.map(i => row[i] ?? "")]);
+    mapping.push({ row: n, id, cid });
+  });
+  const sameName = [...candidates.values()].filter(s => s.size > 1).map(s => [...s]);
+  return { customers, filters, mapping, reserved, variants, sameName, review };
+}
+
+// Join by stable keys, never by worksheet position. Used for emergency edits too.
+function joinSplit_(customers, filters) {
+  if (JSON.stringify(customers[0]) !== JSON.stringify(["No.", "Name", "Remark"]) ||
+      filters[0][0] !== "Filter ID" || filters[0][1] !== "Customer No." ||
+      new Set(filters[0]).size !== filters[0].length ||
+      filters[0].some(h => ["Name", "Remark", "No."].includes(h)))
+    throw Error("Unexpected split columns");
+  const people = new Map(), ids = new Set();
+  const rows = [["No.", "Name", "Remark", ...filters[0].slice(2), "Filter ID"]];
+  const valid = v => /^[1-9]\d*$/.test(String(v)) && Number.isSafeInteger(Number(v));
+  const blank = row => row.every(x => x == null || x === "");
+  customers.slice(1).forEach((row, i) => {
+    if (blank(row)) return;
+    const [cid, name, note] = row;
+    if (!valid(cid) || !String(name ?? "").trim() || people.has(String(cid)))
+      throw Error("Check Customers row " + (i + 2));
+    people.set(String(cid), [cid, name, note ?? ""]);
+  });
+  filters.slice(1).forEach((row, i) => {
+    if (blank(row)) return;
+    const [id, cid] = row;
+    const person = people.get(String(cid));
+    if (!valid(id) || ids.has(String(id)) || !person || row.length > filters[0].length)
+      throw Error("Check Filters row " + (i + 2));
+    ids.add(String(id));
+    rows.push([...person, ...filters[0].slice(2).map((_, j) => row[j + 2] ?? ""), id]);
+  });
+  return rows;
+}
+
+function verifySplit_(source, plan) {
+  const [h, ...rows] = joinSplit_(plan.customers, plan.filters);
+  const byId = new Map(rows.map(r => [String(r[h.indexOf("Filter ID")]), r]));
+  const sourceRows = new Set();
+  for (let i = 1; i < source.length; i++)
+    if (source[i][source[0].indexOf("Name")]) sourceRows.add(i + 1);
+  for (const { row, id, cid } of plan.mapping) {
+    const actual = byId.get(String(id)), old = source[row - 1];
+    if (!sourceRows.delete(row) || !actual || String(actual[0]) !== String(cid) ||
+        String(old[Math.max(0, source[0].indexOf("Filter ID"))]) !== String(id) ||
+        (source[0].includes("Filter ID") && String(old[0]) !== String(cid)))
+      throw Error("Mapping mismatch at " + row);
+    byId.delete(String(id));
+    for (let j = 1; j < source[0].length; j++) {
+      const field = source[0][j], a = actual[h.indexOf(field)], b = old[j] ?? "";
+      if (field === "Name" && plan.variants.includes(row) &&
+          String(a).trim().toLowerCase() === String(b).trim().toLowerCase()) continue;
+      if (a !== b) throw Error("Field mismatch at row " + row + " column " + (j + 1));
+    }
+  }
+  if (sourceRows.size || byId.size ||
+      new Set(plan.mapping.map(m => String(m.cid))).size !== plan.customers.length - 1)
+    throw Error("Row count mismatch");
+  return rows.length;
+}
+
+// Preserve physical row numbers
+// independently of sort order, sparse rows and edits made during an outage.
+function splitLayout_(ss) {
+  const customers = ss.getSheetByName("Customers"), filters = ss.getSheetByName("Filters");
+  Domain.check(customers && filters, "Missing Customers or Filters");
+  const c = customers.getDataRange().getValues(), f = filters.getDataRange().getValues();
+  const joined = joinSplit_(c, f), people = new Map(), filterRows = new Map();
+  let maxCustomerNo = 0;
+  c.slice(1).forEach(([id,name,remark],i) => {
+    if (!id) return;
+    maxCustomerNo = Math.max(maxCustomerNo, Number(id));
+    people.set(String(id), { n:i+2, name:text_(name), remark:text_(remark) });
+  });
+  f.slice(1).forEach(([id],i) => {
+    if (id) filterRows.set(String(id), i+2);
+  });
+  for (const h of ["Next Change Date","Notification Date","Status"])
+    Domain.check(f[0].includes(h), "Missing " + h);
+  return {customers,filters,joined,headers:f[0],people,filterRows,maxCustomerNo};
+}
+
+function splitCustomerWrites_(layout, changes, requests) {
+  const {customers,people} = layout, sid = customers.getSheetId();
+  const writes = new Map();
+  let end = customers.getLastRow();
+  for (const {before,after} of changes) {
+    const id = after.cid;
+    Domain.check(Number.isSafeInteger(+id) && Number.isSafeInteger(+after.id),
+      "Number too large");
+    if (!people.has(id)) {
+      Domain.check(!before, "Missing customer");
+      people.set(id,{n:++end});
+      requests.push(cell_(sid,end,0,Number(id)));
+    }
+    const person = people.get(id);
+    for (const [k,col] of [["name",1],["remark",2]]) {
+      if (before && before[k] === after[k]) continue;
+      const key = id + ":" + k;
+      if (!before && person[k] !== undefined)
+        Domain.check(after[k] === (writes.get(key)?.value ?? person[k]), "Customer changed");
+      if (writes.has(key) && writes.get(key).value !== after[k]) {
+        // A second edit before autosave starts from the first shared value.
+        Domain.check(before && before[k] === writes.get(key).value,
+          "Conflicting shared customer edits");
+      }
+      writes.set(key,{n:person.n,col,value:after[k],filter:after.id});
+    }
+  }
+  for (const {n,col,value} of writes.values()) requests.push(cell_(sid,n,col,value));
+  const extra = end - customers.getMaxRows();
+  if (extra > 0) requests.unshift({appendDimension:{sheetId:sid,dimension:"ROWS",length:extra}});
+}
+
+
+// webApp.gs
+const ROLE_LEVELS = {
+  IT: 100,
+  BOSS: 80,
+  ADMIN_H: 60,
+  ADMIN_A: 40,
+  ADMIN_L: 40,
+  GUEST: 0,
+};
+function buildDropdownOptions_(config) {
+  const parseOpts = (key, fallbackList) => {
+    const raw = config && config[key] ? String(config[key]).trim() : "";
+    if (!raw) return fallbackList;
+    const arr = raw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return arr.length > 0 ? arr : fallbackList;
+  };
+
+  const rawRedItems = parseOpts("OPTIONS_RED_FILTER", [
+    "Sediment:180",
+    "Pre Carbon / GAC:270",
+    "Post Carbon / Antibacterial:360",
+    "Alkaline / Mineral Stone:540",
+    "Silver Carbon:540",
+    "UF Membrane:540",
+    "Mineral Filter:540",
+    "PP 5M:90",
+    "Carbon Block:180",
+    "PP 1M:180",
+    "UDF:180",
+  ]);
+
+  const redFilter = [];
+  const filterCycles = {};
+
+  for (let i = 0; i < rawRedItems.length; i++) {
+    const token = String(rawRedItems[i] || "").trim();
+    if (!token) continue;
+    const colonIdx = token.lastIndexOf(":");
+    if (colonIdx > 0) {
+      const label = token.slice(0, colonIdx).trim();
+      const daysPart = Number(token.slice(colonIdx + 1).trim());
+      if (label) {
+        if (!filterCycles[label]) redFilter.push(label);
+        if (!isNaN(daysPart) && daysPart > 0) {
+          filterCycles[label] = daysPart;
+        }
+      }
+    } else {
+      if (!filterCycles[token]) redFilter.push(token);
+    }
+  }
+
+  const cycleStrings = parseOpts("OPTIONS_CYCLES", [
+    "90",
+    "180",
+    "270",
+    "360",
+    "540",
+  ]);
+  const cycles = cycleStrings
+    .map((n) => Number(n))
+    .filter((n) => !isNaN(n) && n > 0);
+
+  return {
+    redFilter:
+      redFilter.length > 0
+        ? redFilter
+        : [
+            "RO Water Filter",
+            "Alkaline Water Filter",
+            "Outdoor Filter",
+            "UV / UF Cartridge Set",
+          ],
+    filterCycles: filterCycles,
+    greenPlan: parseOpts("OPTIONS_GREEN_PLAN", [
+      "Standard Filter Service",
+      "RO Maintenance",
+      "Outdoor Filter Flush",
+    ]),
+    cycles: cycles.length > 0 ? cycles : [90, 180, 270, 360, 540],
+  };
+}
+function resolveEffectiveAuth_(emailParam, viewAsParam, e, mergedCfg) {
+  const cfEmail =
+    (e &&
+      e.headers &&
+      (e.headers["Cf-Access-Authenticated-User-Email"] ||
+        e.headers["cf-access-authenticated-user-email"])) ||
+    "";
+  const actorEmail = String(cfEmail || emailParam || "")
+    .trim()
+    .toLowerCase();
+  if (!mergedCfg.ROLE_ADMIN_L) mergedCfg.ROLE_ADMIN_L = mergedCfg.ROLL_ADMIN_L;
+  let actualRole = "GUEST";
+  if (actorEmail) {
+    if (inCsv_(actorEmail, mergedCfg["ROLE_IT"])) actualRole = "IT";
+    else if (inCsv_(actorEmail, mergedCfg["ROLE_BOSS"])) actualRole = "BOSS";
+    else if (inCsv_(actorEmail, mergedCfg["ROLE_ADMIN_H"]))
+      actualRole = "ADMIN_H";
+    else if (inCsv_(actorEmail, mergedCfg["ROLE_ADMIN_A"]))
+      actualRole = "ADMIN_A";
+    else if (inCsv_(actorEmail, mergedCfg["ROLE_ADMIN_L"]))
+      actualRole = "ADMIN_L";
+  }
+
+  let effectiveRole = actualRole;
+  const viewAs = String(viewAsParam || "")
+    .trim()
+    .toUpperCase();
+  if (actualRole === "IT" && ROLE_LEVELS[viewAs] > 0) {
+    effectiveRole = viewAs;
+  }
+
+  const roleLabels = {
+    IT: String(mergedCfg["NAME_IT"] || "IT Admin").trim(),
+    BOSS: String(mergedCfg["NAME_BOSS"] || "Boss").trim(),
+    ADMIN_H: String(mergedCfg["NAME_ADMIN_H"] || "ADMIN_H").trim(),
+    ADMIN_A: String(mergedCfg["NAME_ADMIN_A"] || "ADMIN_A").trim(),
+    ADMIN_L: String(mergedCfg["NAME_ADMIN_L"] || "ADMIN_L").trim(),
+    GUEST: "Guest",
+  };
+
+  return {
+    actorEmail: actorEmail,
+    actualRole: actualRole,
+    effectiveRole: effectiveRole,
+    roleDisplayName: roleLabels[effectiveRole] || effectiveRole,
+    roleLabels: roleLabels,
+    config: mergedCfg,
+  };
+}
+
+function getAllowedSheetsForRole_(effectiveRole, config) {
+  const customKey = `SHEETS_${effectiveRole}`;
+  if (config && config[customKey]) {
+    const parsed = String(config[customKey])
+      .split(",")
+      .map((s) => s.trim().toUpperCase())
+      .filter((s) => s === "RED" || s === "GREEN");
+    if (parsed.length > 0) return parsed;
+  }
+
+  if (effectiveRole === "IT" || effectiveRole === "BOSS")
+    return ["RED", "GREEN"];
+  if (effectiveRole === "ADMIN_L") return ["GREEN"];
+  if (effectiveRole === "ADMIN_H" || effectiveRole === "ADMIN_A")
+    return ["RED"];
+  return ["RED"];
+}
+
+function getTargetSpreadsheet_(sheetCode) {
+  if (!["RED", "GREEN"].includes(sheetCode))
+    throw Error("Invalid production service");
+  const bound = PropertiesService.getScriptProperties().getProperty("RC1_RED_ID");
+  const primary = bound ? SpreadsheetApp.openById(bound) : SpreadsheetApp.getActiveSpreadsheet();
+  if (!primary || readConfigMap_(primary).ENVIRONMENT === "TEST")
+    throw Error("Production binding required");
+  if (sheetCode === "GREEN") {
+    const redCfg = readConfigMap_(primary);
+    const greenId = extractSpreadsheetId_(redCfg["GREEN_SHEET_ID"]);
+    if (!greenId)
+      throw new Error("GREEN_SHEET_ID not configured in RED IT_Config");
+    if (greenId === primary.getId()) throw Error("GREEN must be separate");
+    const secondary = SpreadsheetApp.openById(greenId);
+    if (readConfigMap_(secondary).ENVIRONMENT === "TEST")
+      throw Error("Wrong GREEN binding");
+    return secondary;
+  }
+  return primary;
+}
+
+function inCsv_(email, list) {
+  return splitEmails_(list).some(
+    (x) => x.toLowerCase() === email.toLowerCase(),
+  );
+}
+
+
+// Code.gs
+const SECRET_WARN_DAYS = 30;
+const FALLBACK_MAX_BYTES = 175000; // Only used when falling back to MailApp
+
+const GAS_PROJECT_SETTINGS_URL = "https://script.google.com/";
+const ENTRA_CREDENTIALS_URL = "https://entra.microsoft.com/";
+
+const EMOJI = {
+  redDrop: String.fromCodePoint(0x1f4a7), // 💧
+  chart: String.fromCodePoint(0x1f4ca), // 📊
+  warn: String.fromCodePoint(0x26a0, 0xfe0f), // ⚠️ (high compatibility across Gmail/Outlook/Apple)
+  key: String.fromCodePoint(0x1f511), // 🔑
+  bell: String.fromCodePoint(0x1f514), // 🔔
+  check: String.fromCodePoint(0x2713), // ✓
+};
+
+function checkSecretExpiration_(ss, config) {
+  const props = PropertiesService.getScriptProperties();
+  const expRaw = String(props.getProperty("MS_SECRET_EXPIRES_AT") || "").trim();
+  if (!expRaw) return;
+
+  const expDate = parseValidDate_(expRaw);
+  if (!expDate) return;
+
+  const tz = Session.getScriptTimeZone();
+  const now = new Date();
+  const todayStart = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
+  const expStart = new Date(
+    expDate.getFullYear(),
+    expDate.getMonth(),
+    expDate.getDate(),
+  ).getTime();
+  const daysLeft = Math.floor((expStart - todayStart) / 86400000);
+
+  if (daysLeft <= SECRET_WARN_DAYS) {
+    const itRecipients = splitEmails_(config["ROLE_IT"]);
+    if (itRecipients.length === 0) return;
+
+    const ccList = [];
+    const expStr = Utilities.formatDate(expDate, tz, "yyyy-MM-dd");
+    const twoYearsLater = new Date(
+      now.getFullYear() + 2,
+      now.getMonth(),
+      now.getDate(),
+    );
+    const suggestedExpiryStr = Utilities.formatDate(
+      twoYearsLater,
+      tz,
+      "yyyy-MM-dd",
+    );
+
+    const subject =
+      daysLeft < 0
+        ? `${EMOJI.warn} MS Graph Client Secret EXPIRED (${expStr})`
+        : `${EMOJI.key} MS Graph Client Secret Expires in ${daysLeft}d (${expStr})`;
+
+    const body = `
+      <div style="font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Arial,sans-serif;background:#f2f2f7;padding:12px;color:#1c1c1e;">
+        <table width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;padding:22px 24px;border:1px solid #e5e5ea;">
+          <tr>
+            <td>
+              <div style="font-size:12px;font-weight:700;color:#ff9500;text-transform:uppercase;letter-spacing:0.06em;">${EMOJI.key} Entra ID &amp; Apps Script</div>
+              <h2 style="margin:6px 0 14px 0;font-size:21px;font-weight:700;color:#1c1c1e;">MS Graph Client Secret Renewal</h2>
+              <table width="100%" cellpadding="0" cellspacing="0" style="background:#f2f2f7;border-radius:12px;padding:14px 16px;margin-bottom:18px;font-size:14.5px;">
+                <tr>
+                  <td style="padding:5px 0;"><b>Current Expiry:</b> ${escapeHtml_(expStr)}</td>
+                  <td align="right" style="padding:5px 0;"><b>Status:</b> ${daysLeft < 0 ? `Expired ${Math.abs(daysLeft)}d ago` : `${daysLeft}d remaining`}</td>
+                </tr>
+                <tr>
+                  <td colspan="2" style="padding:8px 0 2px 0;">
+                    <b>2-Year Expiry Date (Copy):</b>
+                    <code style="background:#ffffff;padding:4px 10px;border-radius:7px;border:1px solid #d1d1d6;font-weight:700;font-size:14px;margin-left:6px;">${escapeHtml_(suggestedExpiryStr)}</code>
+                  </td>
+                </tr>
+              </table>
+              <table width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td valign="middle" style="font-size:14px;color:#3a3a3c;line-height:1.55;">
+                    Generate a new secret in Entra ID, then update <b>MS_CLIENT_SECRET</b> and <b>MS_SECRET_EXPIRES_AT</b> in GAS Script Properties.
+                  </td>
+                  <td valign="middle" align="right" style="white-space:nowrap;padding-left:16px;">
+                    <a href="${escapeHtml_(ENTRA_CREDENTIALS_URL)}" style="display:inline-block;background:#007aff;color:#ffffff;padding:10px 16px;text-decoration:none;border-radius:9px;font-size:13.5px;font-weight:600;margin-right:8px;">${EMOJI.key} Entra ID Credentials</a>
+                    <a href="${escapeHtml_(GAS_PROJECT_SETTINGS_URL)}" style="display:inline-block;background:#f2f2f7;color:#1c1c1e;border:1px solid #c7c7cc;padding:10px 16px;text-decoration:none;border-radius:9px;font-size:13.5px;font-weight:600;">GAS Script Properties</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </div>
+    `;
+    dispatchEmailWithFallback_(
+      ss,
+      itRecipients,
+      ccList,
+      subject,
+      body,
+      "SECRET_ALERT",
+    );
+  }
+}
+
+function processSingleSheetReminder_(ss, config, fallbackCode, testTo) {
+  const [head, ...rows] = splitLayout_(ss).joined;
+  const headers = head.map(h => String(h || "").trim());
+  const colMap = buildHeaderIndexMap_(headers);
+  Domain.check(["Name","Status","Notification Status","Filter ID"].every(k => headers.includes(k)), "Check reminder headers");
+
+
+  const tz = "Asia/Kuala_Lumpur";
+  const now = new Date();
+  const todayStart = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
+
+  const sheetCode = String(config["SHEET_CODE"] || fallbackCode)
+    .trim()
+    .toUpperCase();
+  const sheetLabel = String(
+    config["SHEET_LABEL"] ||
+      (sheetCode === "RED" ? "Water Filter Service" : "Itsaso Filter Service"),
+  ).trim();
+  const webAppUrl =
+    String(config.DASHBOARD_URL || "")
+      .split("?")[0]
+      .replace(/\/$/, "") + "/";
+  Domain.check(/^https:\/\//.test(webAppUrl), "Set DASHBOARD_URL");
+
+  const pendingItems = [];
+  let overdueCount = 0;
+  let dueSoonCount = 0;
+  let maxOverdueDays = 0;
+
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const rowNum = i + 2;
+
+    const name = String(getVal_(r, colMap, ["Name"]) || "").trim();
+    const rawStatus = String(getVal_(r, colMap, ["Status"]) || "").trim();
+    const notifiedVal = getVal_(r, colMap, ["Notification Status"]);
+    const notified =
+      notifiedVal === true || String(notifiedVal).toUpperCase() === "TRUE";
+
+    if (!name || !rawStatus) continue;
+    const snooze = asDay_(getVal_(r, colMap, ["Snooze Until"]));
+    if (snooze && snooze > day_()) continue;
+    if (rawStatus.toUpperCase() === "ARCHIVED") continue;
+
+    if (sheetCode === "RED") {
+      const usageVal = getVal_(r, colMap, ["Machine Usage", "Machine usage"]);
+      const inUse =
+        usageVal === true || String(usageVal).toUpperCase() === "TRUE";
+      if (!inUse) continue;
+    }
+
+    const lastChangedDate = parseValidDate_(
+      getVal_(r, colMap, ["Last Changed Date"]),
+    );
+    const cycleDays = Number(getVal_(r, colMap, ["Change Cycle (Days)"]));
+    let nextDateObj = parseValidDate_(getVal_(r, colMap, ["Next Change Date"]));
+
+    if (!nextDateObj && lastChangedDate && !isNaN(cycleDays) && cycleDays > 0) {
+      nextDateObj = computeNextChangeDate_(lastChangedDate, cycleDays);
+    }
+
+    const effectiveStatus = computeEffectiveStatus_(
+      rawStatus,
+      nextDateObj,
+      todayStart,
+    );
+    const isTarget =
+      effectiveStatus === "Pending Notification" ||
+      effectiveStatus === "REPLACEMENT REQUIRED";
+
+    if (isTarget && !notified) {
+      const idVal = getVal_(r, colMap, ["Filter ID"]);
+      if (!idVal) throw Error("Run numbering migration first");
+      const extraInfo = String(
+        getVal_(r, colMap, ["Filter / Service Name", "Phone Number"]) || "",
+      ).trim();
+
+      let dueStr = "-";
+      let sortTs = Number.MAX_SAFE_INTEGER;
+      let overdueDays = 0;
+      const isUrgent = effectiveStatus === "REPLACEMENT REQUIRED";
+
+      if (nextDateObj) {
+        dueStr = Utilities.formatDate(nextDateObj, tz, "dd MMM yy");
+        const dueStart = new Date(
+          nextDateObj.getFullYear(),
+          nextDateObj.getMonth(),
+          nextDateObj.getDate(),
+        ).getTime();
+        sortTs = dueStart;
+        if (isUrgent && todayStart > dueStart) {
+          overdueDays = Math.floor((todayStart - dueStart) / 86400000);
+          if (overdueDays > maxOverdueDays) maxOverdueDays = overdueDays;
+        }
+      }
+
+      if (isUrgent) overdueCount++;
+      else dueSoonCount++;
+
+      pendingItems.push({
+        id: idVal !== "" && idVal !== null ? idVal : rowNum - 1,
+        name: name,
+        extraInfo: extraInfo,
+        revision: String(getVal_(r, colMap, ["Revision"]) || "initial"),
+        dueStr: dueStr,
+        sortTs: sortTs,
+        status: effectiveStatus,
+        overdueDays: overdueDays,
+        isUrgent: isUrgent,
+      });
+    }
+  }
+
+  pendingItems.sort((a, b) => {
+    const urgDiff = Number(b.isUrgent) - Number(a.isUrgent);
+    if (urgDiff !== 0) return urgDiff;
+    return a.sortTs - b.sortTs;
+  });
+
+  const dashboardUrl = String(
+    config["DASHBOARD_URL"] || "https://itsaso.sqrtone.com",
+  ).trim();
+  const dateStamp = Utilities.formatDate(now, tz, "dd MMM yyyy");
+  const titleEmoji = sheetCode === "RED" ? EMOJI.redDrop : EMOJI.chart;
+
+  const subject = !pendingItems.length ? `${titleEmoji} ${sheetLabel} · All Clear (${dateStamp})` : `${titleEmoji} ${sheetLabel} · ${overdueCount} Overdue, ${dueSoonCount} Due Soon (${dateStamp})`;
+
+  const fullHtml = buildAppleAlignedReminderHtml_({
+    sheetCode: sheetCode,
+    sheetLabel: sheetLabel,
+    titleEmoji: titleEmoji,
+    dateStamp: dateStamp,
+    pendingItems: pendingItems,
+    overdueCount: overdueCount,
+    dueSoonCount: dueSoonCount,
+    maxOverdueDays: maxOverdueDays,
+    dashboardUrl: dashboardUrl,
+    webAppUrl: webAppUrl,
+    maxItemsPerCol: null,
+  });
+
+  const compactFallbackHtml = buildAppleAlignedReminderHtml_({
+    sheetCode: sheetCode,
+    sheetLabel: sheetLabel,
+    titleEmoji: titleEmoji,
+    dateStamp: dateStamp,
+    pendingItems: pendingItems,
+    overdueCount: overdueCount,
+    dueSoonCount: dueSoonCount,
+    maxOverdueDays: maxOverdueDays,
+    dashboardUrl: dashboardUrl,
+    webAppUrl: webAppUrl,
+    maxItemsPerCol: 25,
+    truncatedNote:
+      "Compact fallback view: showing top 25 per column. Open Dashboard for full list.",
+  });
+
+  const global = readConfigMap_(getTargetSpreadsheet_("RED"));
+  const excluded = splitEmails_(
+    [global.ROLE_BOSS, global.WEEKLY_TO].filter(Boolean).join(","),
+  ).map((x) => x.toLowerCase());
+  const allowed = (x) => !excluded.includes(x.toLowerCase());
+  const toList = splitEmails_(config.TO_EMAIL).filter(allowed);
+  const ccList = splitEmails_(config.CC_EMAILS).filter(allowed);
+  if (!toList.length && ccList.length) toList.push(ccList.shift());
+  dispatchEmailWithFallback_(
+    ss,
+    toList,
+    ccList,
+    subject,
+    fullHtml,
+    sheetCode,
+    compactFallbackHtml,
+    testTo,
+  );
+  return true;
+}
+
+function buildAppleAlignedReminderHtml_(ctx) {
+  const dashBtn = ctx.dashboardUrl
+    ? `<a href="${escapeHtml_(ctx.dashboardUrl)}" style="display:inline-block;background:#007aff;color:#ffffff;padding:8px 18px;text-decoration:none;border-radius:999px;font-size:13.5px;font-weight:600;">Open Dashboard</a>`
+    : "";
+
+  if (ctx.pendingItems.length === 0) {
+    return `
+      <div style="font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Arial,sans-serif;background:#f2f2f7;padding:12px;color:#1c1c1e;">
+        <table width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;padding:20px 22px;border:1px solid #e5e5ea;">
+          <tr>
+            <td>
+              <div style="font-size:18px;font-weight:700;margin-bottom:6px;">${escapeHtml_(ctx.titleEmoji)} ${escapeHtml_(ctx.sheetLabel)} · All Clear</div>
+              <div style="font-size:14px;color:#6e6e73;margin-bottom:14px;">${escapeHtml_(ctx.dateStamp)} · No pending filter reminders today.</div>
+              ${dashBtn}
+            </td>
+          </tr>
+        </table>
+      </div>
+    `;
+  }
+
+  const overdueAll = ctx.pendingItems.filter((x) => x.isUrgent);
+  const dueSoonAll = ctx.pendingItems.filter((x) => !x.isUrgent);
+  const overdueList = ctx.maxItemsPerCol
+    ? overdueAll.slice(0, ctx.maxItemsPerCol)
+    : overdueAll;
+  const dueSoonList = ctx.maxItemsPerCol
+    ? dueSoonAll.slice(0, ctx.maxItemsPerCol)
+    : dueSoonAll;
+
+  const renderColumnRows = (list, isRed) => {
+    if (!list || list.length === 0) {
+      return `
+        <tr>
+          <td style="font-size:13.5px;color:#8e8e93;padding:14px;text-align:center;border:1px dashed #e5e5ea;border-radius:11px;">
+            No items
+          </td>
+        </tr>
+      `;
+    }
+
+    const accent = isRed ? "#ff3b30" : "#ff9500";
+    const bg = isRed ? "#fff5f5" : "#fffbeb";
+    const border = isRed ? "#ffd6d6" : "#fde68a";
+    const tagColor = isRed ? "#d70015" : "#b25000";
+
+    return list
+      .map((item) => {
+        const tagText = isRed
+          ? item.overdueDays > 0
+            ? `${item.overdueDays}d overdue`
+            : "Overdue"
+          : "Due Soon";
+
+        const notifiedUrl = ctx.webAppUrl
+          ? `${ctx.webAppUrl}?action=notify&sheet=${encodeURIComponent(ctx.sheetCode)}&id=${encodeURIComponent(item.id)}&rev=${encodeURIComponent(item.revision)}`
+          : "#";
+        const doneUrl = ctx.webAppUrl
+          ? `${ctx.webAppUrl}?action=confirm&sheet=${encodeURIComponent(ctx.sheetCode)}&id=${encodeURIComponent(item.id)}&rev=${encodeURIComponent(item.revision)}`
+          : "#";
+
+        return `
+        <tr>
+          <td style="padding-bottom:7px;">
+            <table width="100%" cellpadding="0" cellspacing="0" style="background:${bg};border:1px solid ${border};border-left:4px solid ${accent};border-radius:10px;padding:8px 11px;">
+              <tr>
+                <td width="46" valign="middle" style="font-size:12.5px;font-weight:700;color:#6e6e73;font-variant-numeric:tabular-nums;">
+                  #${escapeHtml_(String(item.id))}
+                </td>
+                <td valign="middle" style="line-height:1.35;">
+                  <div style="font-size:13.5px;font-weight:700;color:#1c1c1e;">${escapeHtml_(item.name)}</div>
+                  <div style="font-size:12px;color:#6e6e73;margin-top:2px;">
+                    ${item.extraInfo ? `${escapeHtml_(item.extraInfo)} · ` : ""}Due: <b style="color:#1c1c1e;">${escapeHtml_(item.dueStr)}</b> · <span style="color:${tagColor};font-weight:700;">${escapeHtml_(tagText)}</span>
+                  </div>
+                </td>
+                <td width="86" valign="middle" align="right" style="white-space:nowrap;">
+                  <a href="${notifiedUrl}" title="Mark as Notified" aria-label="Mark as Notified" style="display:inline-block;background:#ffffff;color:#007aff;border:1px solid #c7c7cc;padding:6px 10px;text-decoration:none;border-radius:8px;font-size:14px;line-height:1;margin-right:5px;">${EMOJI.bell}</a>
+                  <a href="${doneUrl}" title="Confirm Done (Next Cycle)" aria-label="Confirm Done" style="display:inline-block;background:#34c759;color:#ffffff;padding:6px 11px;text-decoration:none;border-radius:8px;font-size:14px;line-height:1;font-weight:700;">${EMOJI.check}</a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      `;
+      })
+      .join("");
+  };
+
+  const noteHtml = ctx.truncatedNote
+    ? `<div style="font-size:12px;color:#8e8e93;margin-top:10px;text-align:center;">${escapeHtml_(ctx.truncatedNote)}</div>`
+    : "";
+
+  return `
+    <div style="font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,Arial,sans-serif;background:#f2f2f7;padding:12px;color:#1c1c1e;">
+      <table width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:16px;padding:18px 20px;border:1px solid #e5e5ea;">
+        <tr>
+          <td>
+            <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:14px;">
+              <tr>
+                <td valign="middle">
+                  <span style="font-size:18.5px;font-weight:700;color:#1c1c1e;">${escapeHtml_(ctx.titleEmoji)} ${escapeHtml_(ctx.sheetLabel)}</span>
+                  <span style="font-size:13px;color:#6e6e73;margin-left:10px;">${escapeHtml_(ctx.dateStamp)} · Max Overdue: <b>${ctx.maxOverdueDays}d</b></span>
+                </td>
+                <td valign="middle" align="right">
+                  ${dashBtn}
+                </td>
+              </tr>
+            </table>
+
+            <table width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;">
+              <tr>
+                <td width="50%" valign="top" style="padding-right:8px;">
+                  <table width="100%" cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="padding-bottom:8px;">
+                        <div style="font-size:13.5px;font-weight:700;color:#d70015;background:#fff5f5;border:1px solid #ffd6d6;border-radius:10px;padding:7px 12px;">
+                          Overdue (${overdueAll.length})
+                        </div>
+                      </td>
+                    </tr>
+                    ${renderColumnRows(overdueList, true)}
+                  </table>
+                </td>
+                <td width="50%" valign="top" style="padding-left:8px;">
+                  <table width="100%" cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td style="padding-bottom:8px;">
+                        <div style="font-size:13.5px;font-weight:700;color:#b25000;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:7px 12px;">
+                          Due Soon (${dueSoonAll.length})
+                        </div>
+                      </td>
+                    </tr>
+                    ${renderColumnRows(dueSoonList, false)}
+                  </table>
+                </td>
+              </tr>
+            </table>
+
+            <div style="margin-top:12px;padding-top:10px;border-top:1px solid #e5e5ea;font-size:12.5px;color:#6e6e73;text-align:center;">
+              ${EMOJI.bell} Mark as Notified · ${EMOJI.check} Confirm Done (Reset to today &amp; roll next cycle)
+            </div>
+            ${noteHtml}
+          </td>
+        </tr>
+      </table>
+    </div>
+  `;
+}
+
+function extractSpreadsheetId_(raw) {
+  const s = String(raw || "").trim();
+  const match = s.match(/\/d\/([a-zA-Z0-9-_]+)/);
+  return match ? match[1] : s;
+}
+
+function computeNextChangeDate_(lastChangedDate, cycleDays) {
+  const d = new Date(
+    lastChangedDate.getFullYear(),
+    lastChangedDate.getMonth(),
+    lastChangedDate.getDate(),
+  );
+  d.setDate(d.getDate() + Number(cycleDays));
+  const day = d.getDay();
+  const isoDay = day === 0 ? 7 : day;
+  if (isoDay > 5) {
+    d.setDate(d.getDate() - (isoDay - 5));
+  }
+  return d;
+}
+
+function computeEffectiveStatus_(rawStatus, nextDateObj, todayStart) {
+  const upper = String(rawStatus || "")
+    .trim()
+    .toUpperCase();
+  if (upper === "ARCHIVED") return "Archived";
+  if (!nextDateObj) return rawStatus || "Normal";
+
+  const dueStart = new Date(
+    nextDateObj.getFullYear(),
+    nextDateObj.getMonth(),
+    nextDateObj.getDate(),
+  ).getTime();
+  const notifStart = dueStart - 14 * 86400000;
+
+  if (todayStart >= notifStart) {
+    return todayStart <= dueStart
+      ? "Pending Notification"
+      : "REPLACEMENT REQUIRED";
+  }
+  return "Normal";
+}
+
+function readConfigMap_(ss) {
+  const cfgSheet = ss.getSheetByName("IT_Config");
+  const map = {};
+  if (!cfgSheet || cfgSheet.getLastRow() < 1) return map;
+  const rows = cfgSheet.getRange(1, 1, cfgSheet.getLastRow(), 2).getValues();
+  for (let i = 0; i < rows.length; i++) {
+    const key = String(rows[i][0] || "").trim();
+    if (key) map[key] = rows[i][1];
+  }
+  return map;
+}
+
+function buildHeaderIndexMap_(headers) {
+  const map = {};
+  for (let c = 0; c < headers.length; c++) {
+    if (headers[c]) map[headers[c]] = c;
+  }
+  return map;
+}
+
+function getVal_(rowArr, colMap, names) {
+  for (let i = 0; i < names.length; i++) {
+    const idx = colMap[names[i]];
+    if (idx !== undefined && idx < rowArr.length) return rowArr[idx];
+  }
+  return "";
+}
+
+function parseValidDate_(val) {
+  if (val === null || val === undefined || val === "") return null;
+  if (Object.prototype.toString.call(val) === "[object Date]") {
+    return isNaN(val.getTime()) ? null : val;
+  }
+  const d = new Date(val);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function splitEmails_(raw) {
+  if (!raw) return [];
+  return String(raw)
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function escapeHtml_(s) {
+  return String(s || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function writeAuditLog_(
+  ss,
+  actorEmail,
+  roleLabel,
+  custId,
+  custName,
+  action,
+  reason,
+  beforeState,
+  afterState,
+  rowNum,
+) {
+  const logSheet = ss.getSheetByName("_Audit_Log");
+  if (!logSheet) return;
+  logSheet.appendRow([
+    new Date(),
+    actorEmail || "",
+    roleLabel || "",
+    custId !== undefined && custId !== null ? String(custId) : "",
+    custName || "",
+    action || "",
+    reason || "",
+    beforeState || "",
+    afterState || "",
+    rowNum !== undefined && rowNum !== null ? String(rowNum) : "",
+  ]);
+}
+
+
+// Api.gs
+function doGet() {
+  return HtmlService.createHtmlOutput(
+    "Open the dashboard to review this request. Older links are read-only.",
+  );
+}
+function doPost(e) {
+  const out = (x) =>
+    ContentService.createTextOutput(JSON.stringify(x)).setMimeType(
+      ContentService.MimeType.JSON,
+    );
+  const started=Date.now();
+  const lock = LockService.getScriptLock();
+  try {
+    const b = JSON.parse(e.postData.contents),
+      secret =
+        PropertiesService.getScriptProperties().getProperty("BRIDGE_TOKEN");
+    if (
+      !secret ||
+      secret !== b.token ||
+      !["RED", "GREEN"].includes(b.sheet) ||
+      typeof b.email !== "string" || !b.email.trim()
+    )
+      return out({ error: "Access denied" });
+    const waiting=Date.now();
+    if (!lock.tryLock(12000)) return out({ error: "Busy", retry: true });
+    const lockMs=Date.now()-waiting;
+    const result = dispatch_(b);
+    if (result && ["session","read","save"].includes(b.action))
+      result._betaTiming = {gas: Date.now()-started,lock:lockMs};
+    return out(result);
+  } catch (err) {
+    const reason=String(err.message);
+    if(/quota|service invoked|internal error|timed out|unavailable/i.test(reason))
+      return out({error:"Temporary service failure",retry:true});
+    return out({error:/^(Access denied|Read only|No access to this service|Maintenance in progress|Approval required|View as is read only)$/.test(reason)?reason:"Request rejected. Sync and check the record."});
+  } finally {
+    if (lock.hasLock()) lock.releaseLock();
+  }
+}
+function dispatch_(b, isolated = null) {
+  const out = (x) => x;
+  const red = isolated || getTargetSpreadsheet_("RED"),
+    green = isolated || getTargetSpreadsheet_("GREEN");
+  const R = readConfigMap_(red),
+    G = isolated ? {} : readConfigMap_(green),
+    config = { ...G, ...R };
+  const splitTest = !!isolated && typeof TEST_SPLIT_BUILD !== "undefined" &&
+    TEST_SPLIT_BUILD === true;
+  if (splitTest) Domain.check(!b.viewAs && !b.source, "Invalid TEST identity");
+  const email = b.email,
+    code = b.sheet,
+    ss = code === "RED" ? red : green;
+  const auth = resolveEffectiveAuth_(email, b.viewAs, null, config);
+  const role = auth.effectiveRole,
+    admin = auth.actualRole === "IT",
+    it = role === "IT",
+    senior = ROLE_LEVELS[role] >= 60;
+  Domain.check(role !== "GUEST", "Access denied");
+  const levels = (key) =>
+    key === "IT"
+      ? "Edit"
+      : config["ACCESS_" + role + "_" + key] ||
+        (getAllowedSheetsForRole_(role, config).includes(key)
+          ? "Edit"
+          : "None");
+  if (isolated)
+    Domain.check(
+      admin &&
+        code === "TEST" &&
+        R.ENVIRONMENT === "TEST" &&
+        String(R.MAIL_ENABLED).toUpperCase() === "FALSE" &&
+        !R.GREEN_SHEET_ID &&
+        !R.TO_EMAIL &&
+        !R.CC_EMAILS,
+      "TEST isolation check failed",
+    );
+  if (!isolated)
+    Domain.check(["RED", "GREEN"].includes(code), "Invalid production service");
+  const sheets = isolated
+    ? ["TEST"]
+    : ["RED", "GREEN"].filter((k) => it || levels(k) !== "None");
+  const mode = config.MODE || "Normal";
+  const ctx = {
+    email,
+    role,
+    actor: auth.roleLabels[auth.actualRole],
+    today: day_(),
+    senior,
+    source: isolated ? "Test" : "Dashboard",
+  };
+  const canEdit = admin && !it ? false :
+    isolated ? splitTest && it && mode === "Normal" :
+      (it || (mode === "Normal" && levels(code) === "Edit"));
+  Domain.check(it || mode !== "Maintenance", "Maintenance in progress");
+  const needsProfile=["session","read","link","mailView"].includes(b.action);
+  const calendars = {};
+  if(needsProfile)for (const y of [Number(ctx.today.slice(0,4)), Number(ctx.today.slice(0,4)) + 1]) {
+    try {
+      calendars[y] = JSON.parse(PropertiesService.getScriptProperties().getProperty("SGR_" + y) || "[]");
+    } catch (_) { /* Show provisional dates when cache is unavailable. */ }
+  }
+  const profile = !needsProfile ? null : {
+    calendar: Domain.calendar(config, calendars),
+    ...ctx,
+    ...(admin ? {roleLabels:auth.roleLabels} : {}),
+    admin,
+    it,
+    canEdit,
+    mode,
+    sheets,
+    notice:
+      (!config.NOTICE_START ||
+        ctx.today >=
+          (asDay_(config.NOTICE_START) || String(config.NOTICE_START))) &&
+      (!config.NOTICE_END ||
+        ctx.today <= (asDay_(config.NOTICE_END) || String(config.NOTICE_END)))
+        ? config.NOTICE || ""
+        : "",
+    autosave: Number(R.AUTOSAVE_SECONDS || 10),
+    print: String((code !== "GREEN" ? R : G).PRINT || "0,1"),
+    highlight: Number(config.HIGHLIGHT || 0),
+    options: buildDropdownOptions_(config),
+  };
+  if (b.action === "session") return out(profile);
+  if(admin && !it) Domain.check(["read","history","audit"].includes(b.action),"View as is read only");
+  Domain.check(sheets.includes(code), "No access to this service");
+  if (b.action === "read") {
+    const issues = [];
+    const rows = dataset_(ss, code, issues).rows.filter(
+      (r) => senior || !r.archived,
+    );
+    if (issues.length) {
+      profile.canEdit = false;
+      profile.dataWarning =
+        "Read only · Check No. and hidden Filter ID in Filters at rows " +
+        issues.slice(0, 20).join(", ") +
+        (issues.length > 20 ? " …" : "") +
+        ". Keep each Filter ID unique, then click Sync.";
+    }
+    return out({ profile, rows });
+  }
+  if (splitTest && typeof TEST_DELIVERY !== "undefined" && TEST_DELIVERY &&
+      ["report","mailView","mailCommit"].includes(b.action)) {
+    Domain.check(it && canEdit && code === "TEST", "IT in Normal mode only");
+    if (b.action === "report") return testReport_(ss, b, ctx);
+    const checkedSet=dataset_(ss,code);
+    const row = checkedSet.rows.find(r=>r.id === b.id);
+    Domain.check(row && row.usage && !row.archived && !row.notified &&
+      !(row.snooze > ctx.today) && Domain.view(row,ctx.today).status < 2 &&
+      (row.revision || "initial") === b.rev && ["notify","confirm"].includes(b.type),
+      "Expired TEST link");
+    if (b.action === "mailView") return {row,profile};
+    return writeBatch_(ss, code, [{type:b.type,id:row.id,base:row,date:b.date,group:b.batch}],
+      {...ctx,source:"Email"}, b.batch,checkedSet);
+  }
+  if (isolated)
+    Domain.check(
+      !["link", "testMail"].includes(b.action) && b.source !== "Email",
+      "Mail disabled in TEST",
+    );
+  if (b.action === "link") {
+    const row = dataset_(ss, code).rows.find((r) => r.id === b.id);
+    Domain.check(
+      canEdit &&
+        row && row.usage && !row.notified && !(row.snooze > ctx.today) &&
+        Domain.view(row,ctx.today).status < 2 && !row.archived &&
+        (row.revision || "initial") === b.rev &&
+        ["notify", "confirm"].includes(b.type),
+      "Expired link. Open the dashboard.",
+    );
+    return out({ row, profile });
+  }
+  if (b.action === "save") {
+    Domain.check(canEdit, "Read only");
+    if (b.source === "Email") {
+      Domain.check(
+        b.ops.length === 1 && ["notify", "confirm"].includes(b.ops[0].type),
+        "Invalid email action",
+      );
+      ctx.source = "Email";
+    }
+    const ops = b.ops;
+    Domain.check(
+      Array.isArray(ops) && ops.length && ops.length <= 200,
+      "Check selection",
+    );
+    for (const op of ops) {
+      if (
+        op.type === "undo" ||
+        op.type === "revert" ||
+        (op.type === "reverse" && ctx.source === "Email")
+      )
+        throw Error("Undo before sync or use a verified reversal");
+      if (op.type === "create" && op.cid)
+        Domain.check(/^(C[\w-]{1,88}|\d+)$/.test(op.cid), "Invalid group");
+    }
+    return out(writeBatch_(ss, code, ops, ctx, b.batch));
+  }
+  if (b.action === "history") {
+    Domain.check(
+      dataset_(ss, code, []).rows.some(
+        (r) => r.cid === b.cid && (senior || !r.archived),
+      ),
+      "Check customer",
+    );
+    return out({
+      events: events_(ss, code, 60, b.cid)
+        .reverse(),
+    });
+  }
+  if (b.action === "audit" && senior)
+    return out({ events: events_(ss, code, 300, null, it).reverse() });
+  Domain.check(it, "IT only");
+  if (!isolated && b.action === "testMail") {
+    sendTest_(ss, code, email, b.kind);
+    return out({ ok: true });
+  }
+  if (b.action === "settings") return out(panel_(ss, code, R, G));
+  if ((!isolated || splitTest) && b.action === "configure")
+    return out(configure_(ss, code, b, email, isolated));
+  throw Error("Unknown action");
+}
+
+
+// Records.gs
+// Update only changed cells. Audit and idempotency receipt share one Sheets batch.
+function day_(d) {
+  return Utilities.formatDate(
+    d || new Date(),
+    "Asia/Kuala_Lumpur",
+    "yyyy-MM-dd",
+  );
+}
+function asDay_(x) {
+  return x instanceof Date && isFinite(+x) && x.getFullYear() < 10000
+    ? day_(x)
+    : Domain.date(String(x))
+      ? String(x)
+      : "";
+}
+function mark_(x) {
+  return String(x).toUpperCase() === "TRUE";
+}
+function text_(v) {
+  return String(v == null ? "" : v).trim();
+}
+function colNames_(code) {
+  return {
+    name: "Name",
+    remark: "Remark",
+    item: code !== "GREEN" ? "Filter / Service Name" : "Phone Number",
+    usage: "Machine Usage",
+    days: "Change Cycle (Days)",
+    last: "Last Changed Date",
+    approval: "Approval Status",
+    notified: "Notification Status",
+    archived: "Status",
+    cid: "No.",
+    contact: "Contacted",
+    by: "Contacted By",
+    snooze: "Snooze Until",
+    revision: "Revision",
+  };
+}
+function dataset_(ss, code, issues = null) {
+  const split = ["RED","GREEN"].includes(code) || (code === "TEST" && typeof TEST_SPLIT_BUILD !== "undefined" && TEST_SPLIT_BUILD);
+  const layout = split ? splitLayout_(ss) : null;
+  const s = layout ? layout.filters : ss.getSheetByName("Sheet 1"),
+    [headers, ...raw] = layout ? layout.joined : s.getDataRange().getValues();
+  const names = colNames_(code),
+    cols = {},
+    index = new Map();
+  for (const [k, h] of Object.entries(names)) {
+    cols[k] = headers.findIndex(
+      (v) => text_(v).toLowerCase() === h.toLowerCase(),
+    );
+    Domain.check(
+      cols[k] >= 0 || (k === "usage" && code === "GREEN"),
+      "Missing " + h + " — check setup",
+    );
+  }
+  const rows = [], idCol=headers.indexOf("Filter ID"), dates=new Map();
+  // Date formatting crosses the Apps Script service boundary. Cache per read only.
+  const dateValue=value=>{
+    if(!(value instanceof Date))return asDay_(value);
+    const stamp=value.getTime();
+    if(!dates.has(stamp))dates.set(stamp,asDay_(value));
+    return dates.get(stamp);
+  };
+  raw.forEach((cells, i) => {
+    if (!cells[cols.name]) return;
+    let id = text_(cells[idCol]);
+    const invalid = !/^\d+$/.test(id) || index.has(id);
+    if (invalid) {
+      Domain.check(
+        issues,
+        "Check Filter ID at row " + (i + 2) + " and sync again",
+      );
+      issues.push(i + 2);
+      id = "unassigned-" + (i + 2);
+    }
+    index.set(id, layout ? layout.filterRows.get(id) : i + 2);
+    const r = { id };
+    for (const k in cols){
+      const v=cells[cols[k]];
+      r[k]=k==="last" || ((k==="contact"||k==="snooze") && v instanceof Date)
+        ?dateValue(v):text_(v);
+    }
+    r.days = Number(r.days) || 0;
+    r.notified = mark_(r.notified);
+    r.usage = code === "GREEN" || mark_(r.usage);
+    r.archived = r.archived.toUpperCase() === "ARCHIVED";
+    if (!/^\d+$/.test(r.cid)) {
+      Domain.check(issues, "Check customer No. at row " + (i + 2));
+      if (!invalid) issues.push(i + 2);
+      r.cid = "unknown-" + (i + 2);
+    }
+    rows.push(r);
+  });
+  if (layout) {
+    for (const k in cols)
+      cols[k] = layout.headers.findIndex(h=>text_(h).toLowerCase()===(k==="cid"?"Customer No.":names[k]).toLowerCase());
+    return { s, headers: layout.headers, index, cols, rows, raw, layout };
+  }
+  return { s, headers, index, cols, rows, raw };
+}
+function cell_(sheetId, row, col, value, formula = false) {
+  const userEnteredValue = formula
+    ? { formulaValue: value }
+    : typeof value === "number"
+      ? { numberValue: value }
+      : typeof value === "boolean"
+        ? { boolValue: value }
+        : { stringValue: String(value) };
+  return {
+    updateCells: {
+      start: { sheetId, rowIndex: row - 1, columnIndex: col },
+      rows: [{ values: [{ userEnteredValue }] }],
+      fields: "userEnteredValue",
+    },
+  };
+}
+function writeBatch_(ss, code, ops, ctx, batch, checkedSet = null) {
+  const audit = ss.getSheetByName("_Audit_Log"),
+    last = audit.getLastRow();
+  Domain.check(
+    audit.getRange(1, 16).getValue() === "Operation",
+    "Review audit setup first",
+  );
+  Domain.check(/^[a-f0-9-]{36}$/.test(batch), "Missing batch reference");
+  if (
+    last > 1 &&
+    audit
+      .getRange(2, 11, last - 1, 1)
+      .createTextFinder(batch)
+      .matchEntireCell(true)
+      .findNext()
+  )
+    return { reload: true };
+  const set = checkedSet || dataset_(ss, code),
+    { s, headers, cols, index } = set,
+    sheetId = s.getSheetId();
+  if (ops.some((op) => op.type === "reverse")) {
+    Domain.check(ops.length === 1 && ops[0].group, "Retry undo separately");
+    const { target, group } = ops[0];
+    const receipts = audit
+      .getDataRange()
+      .getValues()
+      .filter((r) => r[10] === target && r[15] === group && r[1] === ctx.email);
+    Domain.check(receipts.length, "No reversible edits");
+    ops = receipts.reverse().map((r) => {
+      const base = JSON.parse(r[8]),
+        prior = JSON.parse(r[7]);
+      return {
+        type: "revert",
+        id: base.id,
+        base,
+        values: prior.id ? prior : { archived: true, notified: true },
+      };
+    });
+  }
+  const { changes, rows: updatedRows } = Domain.apply(set.rows, ops,
+    set.layout ? { ...ctx, maxCustomerNo: set.layout.maxCustomerNo } : ctx);
+  const requests = [],
+    events = [],
+    delta = new Map();
+  if (set.layout) splitCustomerWrites_(set.layout, changes, requests);
+  const groupFields = new Map();
+  for (const r of updatedRows) {
+    if (r.archived || set.layout) continue;
+    const v = JSON.stringify([r.name, r.remark]);
+    if (
+      groupFields.has(r.cid) &&
+      groupFields.get(r.cid) !== v &&
+      changes.some(
+        (c) =>
+          c.after.cid === r.cid &&
+          (!c.before ||
+            c.after.name !== c.before.name ||
+            c.after.remark !== c.before.remark),
+      )
+    )
+      throw Error("Customer details conflict · refresh first");
+    groupFields.set(r.cid, v);
+  }
+  let row = s.getLastRow();
+  const serial = (day) => Date.parse(day) / 86400000 + 25569;
+  for (const change of changes) {
+    const { before, after: r, type, reason } = change;
+    if (!index.has(r.id)) index.set(r.id, ++row);
+    const n = index.get(r.id);
+    const put = (col, value, formula) => {
+      Domain.check(col >= 0, "Column missing");
+      requests.push(cell_(sheetId, n, col, value, formula));
+    };
+    if (!before) put(headers.indexOf("Filter ID"), Number(r.id));
+    r.revision = batch;
+    for (const k in cols) {
+      if (
+        cols[k] < 0 ||
+        k === "archived" ||
+        (before && before[k] === r[k] && k !== "revision" && k !== "cid")
+      )
+        continue;
+      if (k === "last") {
+        put(cols.last, serial(r.last));
+      } else put(cols[k], k === "cid" ? Number(r[k]) : r[k]);
+    }
+    if (r.archived) put(cols.archived, "Archived");
+    else if (
+      !before ||
+      before.last !== r.last ||
+      before.days !== r.days ||
+      before.archived
+    ) {
+      const ref = (i) => columnToLetter_(i + 1) + n;
+      const next = headers.indexOf("Next Change Date"),
+        notify = headers.indexOf("Notification Date");
+      Domain.check(next >= 0 && notify >= 0, "Check date columns");
+      const sum = "INT(" + ref(cols.last) + ")+" + ref(cols.days);
+      put(next, "=" + sum + "-MAX(0,WEEKDAY(" + sum + ",2)-5)", true);
+      put(notify, "=" + ref(next) + "-14", true);
+      put(
+        cols.archived,
+        "=IF(TODAY()<" +
+          ref(notify) +
+          ',"Normal",IF(TODAY()<=' +
+          ref(next) +
+          ',"Pending Notification","REPLACEMENT REQUIRED"))',
+        true,
+      );
+      for (const j of [cols.last, next, notify])
+        requests.push({
+          repeatCell: {
+            range: {
+              sheetId,
+              startRowIndex: n - 1,
+              endRowIndex: n,
+              startColumnIndex: j,
+              endColumnIndex: j + 1,
+            },
+            cell: {
+              userEnteredFormat: {
+                numberFormat: { type: "DATE", pattern: "yyyy-mm-dd" },
+              },
+            },
+            fields: "userEnteredFormat.numberFormat",
+          },
+        });
+    }
+    if (before && r.archived !== before.archived)
+      requests.push({
+        updateDimensionProperties: {
+          range: { sheetId, dimension: "ROWS", startIndex: n - 1, endIndex: n },
+          properties: { hiddenByUser: r.archived },
+          fields: "hiddenByUser",
+        },
+      });
+    const action =
+      {
+        notify: "MARK_NOTIFIED",
+        confirm: "CONFIRM_DONE",
+        create: "BATCH_CREATE",
+        update: "BATCH_UPDATE",
+        archive: "DELETE_HIDE",
+        request: "REQ_DELETE",
+        approve: "APPROVE_DELETE",
+        reject: "REJECT_DELETE",
+      }[type] || type.toUpperCase();
+    const log = [
+      Utilities.formatDate(
+        new Date(),
+        "Asia/Kuala_Lumpur",
+        "yyyy-MM-dd HH:mm:ss",
+      ),
+      ctx.email,
+      ctx.role,
+      r.id,
+      r.name,
+      action,
+      reason,
+      JSON.stringify(before || {}),
+      JSON.stringify(r),
+      String(n),
+      batch,
+      ctx.source,
+      r.cid,
+      type,
+      ctx.actor,
+      change.group,
+    ];
+    events.push({
+      values: log.map((v) => ({
+        userEnteredValue: { stringValue: String(v) },
+      })),
+    });
+    delta.set(r.id, r);
+  }
+  if (events.length) {
+    if (row > s.getMaxRows())
+      requests.unshift({
+        appendDimension: {
+          sheetId,
+          dimension: "ROWS",
+          length: row - s.getMaxRows(),
+        },
+      });
+    requests.push({
+      appendCells: {
+        sheetId: audit.getSheetId(),
+        rows: events,
+        fields: "userEnteredValue",
+      },
+    });
+    Sheets.Spreadsheets.batchUpdate({ requests }, ss.getId());
+  }
+  // One customer cell can affect any number of siblings, including archived rows.
+  if (set.layout && changes.some(({before,after}) => before &&
+      (before.name !== after.name || before.remark !== after.remark)))
+    return { reload: true };
+  return { delta: Array.from(delta.values()) };
+}
+function events_(ss, code, limit=Infinity, customer=null, auditDetails=false) {
+  const audit=ss.getSheetByName("_Audit_Log"), events=[];
+  let end=audit.getLastRow();
+  // Preserve exact latest-N semantics even with gaps and legacy audit rows.
+  // Fetch metadata only. Reports without a limit retain the complete history.
+  while(end>1 && events.length<limit){
+    const n=Math.min(end-1,limit===Infinity?end-1:Math.max(512,limit-events.length));
+    const start=end-n+1;
+    const entries=audit.getRange(start,11,n,6).getValues();
+    const keys=audit.getRange(start,1,n,auditDetails?7:4).getValues();
+    for(let i=n-1;i>=0 && events.length<limit;i--){
+      const [batch,source,cid,type,actor]=entries[i];
+      if(!type || (customer!==null && String(cid)!==customer))continue;
+      const [time,email,role,id,name,,reason]=keys[i];
+      events.push({sheet:code,time:String(time),actor:actor||email,id:String(id),
+        ...(auditDetails?{role:String(role||""),name:String(name||""),reason:String(reason||"")} : {}),
+        type,source,cid:String(cid),batch});
+    }
+    end-=n;
+  }
+  return events.reverse();
+}
+function columnToLetter_(c) {
+  let s = "";
+  while (c > 0) {
+    c--;
+    s = String.fromCharCode(65 + (c % 26)) + s;
+    c = Math.floor(c / 26);
+  }
+  return s;
+}
+
+
+// Delivery.gs
+function dispatchEmailWithFallback_(
+  ss,
+  toList,
+  ccList,
+  subject,
+  htmlBody,
+  tag,
+  compactFallbackHtml,
+  testTo,
+) {
+  const global = readConfigMap_(getTargetSpreadsheet_("RED"));
+  const config = readConfigMap_(ss);
+  for(const settings of [global,config]){
+    Domain.check(settings.ENVIRONMENT!=="TEST" && String(settings.MAIL_ENABLED).toUpperCase()!=="FALSE","Mail disabled");
+  }
+  const testing = testTo != null || mark_(global.MAIL_TEST);
+  if (testing) {
+    toList = splitEmails_(testTo || global.TEST_RECIPIENT);
+    ccList = [];
+    Domain.check(toList.length === 1 && /^[^@,;<>\s]+@[^@,;<>\s]+\.[^@,;<>\s]+$/.test(toList[0]) &&
+      inCsv_(toList[0], global.ROLE_IT), "Specify one IT test recipient");
+    tag = "TEST";
+    subject = "[TEST] " + subject;
+    const strip = (html) => html && html.replace(/<\/?a\b[^>]*>/gi, "");
+    htmlBody = strip(htmlBody);
+    compactFallbackHtml = strip(compactFallbackHtml);
+  }
+  Domain.check(toList.length, "No recipient");
+
+  const enableGraph =
+    String(config["ENABLE_MS_GRAPH"] ?? "TRUE")
+      .trim()
+      .toUpperCase() === "TRUE";
+
+  if (enableGraph) {
+    try {
+      sendViaMsGraph_(toList, ccList, subject, htmlBody);
+      try { health_(tag, "Accepted by Graph"); } catch (_) { /* Already accepted. */ }
+      return;
+    } catch (err) {
+      if (err.uncertain) throw err;
+      Logger.log(
+        `[${tag}] MS Graph failed, falling back to MailApp: ${err.message}`,
+      );
+      writeAuditLog_(
+        ss,
+        "SYSTEM",
+        "IT",
+        "-",
+        tag,
+        testing ? "TEST_FALLBACK" : "GRAPH_FALLBACK",
+        err.message,
+        "MS_GRAPH",
+        "MAIL_APP",
+        "-",
+      );
+    }
+  }
+
+  let fallbackBody = compactFallbackHtml || htmlBody;
+  if (
+    Utilities.newBlob(fallbackBody).getBytes().length > FALLBACK_MAX_BYTES &&
+    compactFallbackHtml
+  ) {
+    fallbackBody = compactFallbackHtml;
+  }
+
+  const mimeSubject =
+    "=?UTF-8?B?" +
+    Utilities.base64Encode(subject, Utilities.Charset.UTF_8) +
+    "?=";
+  MailApp.sendEmail({
+    to: toList.join(","),
+    cc: ccList.join(","),
+    subject: mimeSubject,
+    htmlBody: fallbackBody,
+  });
+  try { health_(tag, "Accepted by MailApp"); } catch (_) { /* Already accepted. */ }
+}
+
+function sendViaMsGraph_(toList, ccList, subject, htmlBody) {
+  const props = PropertiesService.getScriptProperties();
+  const tenantId = String(props.getProperty("MS_TENANT_ID") || "").trim();
+  const clientId = String(props.getProperty("MS_CLIENT_ID") || "").trim();
+  const clientSecret = String(
+    props.getProperty("MS_CLIENT_SECRET") || "",
+  ).trim();
+  const senderEmail = String(props.getProperty("MS_SENDER_EMAIL") || "").trim();
+
+  if (!tenantId || !clientId || !clientSecret || !senderEmail) {
+    throw new Error("Missing MS Graph Script Properties");
+  }
+
+  const tokenUrl = `https://login.microsoftonline.com/${encodeURIComponent(tenantId)}/oauth2/v2.0/token`;
+  const tokenResp = UrlFetchApp.fetch(tokenUrl, {
+    method: "post",
+    payload: {
+      client_id: clientId,
+      client_secret: clientSecret,
+      scope: "https://graph.microsoft.com/.default",
+      grant_type: "client_credentials",
+    },
+    muteHttpExceptions: true,
+  });
+
+  if (tokenResp.getResponseCode() !== 200) {
+    throw new Error(
+      `Token HTTP ${tokenResp.getResponseCode()}`,
+    );
+  }
+
+  const accessToken = JSON.parse(tokenResp.getContentText()).access_token;
+
+  const sendUrl = `https://graph.microsoft.com/v1.0/users/${encodeURIComponent(senderEmail)}/sendMail`;
+
+  const payload = {
+    message: {
+      subject: subject,
+      body: {
+        contentType: "HTML",
+        content: htmlBody,
+      },
+      toRecipients: toList.map((addr) => ({ emailAddress: { address: addr } })),
+      ccRecipients: ccList.map((addr) => ({ emailAddress: { address: addr } })),
+    },
+    saveToSentItems: true,
+  };
+
+  let mailResp;
+  try {
+    mailResp = UrlFetchApp.fetch(sendUrl, {
+    method: "post",
+    contentType: "application/json",
+    headers: { Authorization: "Bearer " + accessToken },
+    payload: JSON.stringify(payload),
+    muteHttpExceptions: true,
+  });
+
+  } catch (_) {
+    throw Object.assign(Error("Graph acceptance unknown"), { uncertain:true });
+  }
+  const code = mailResp.getResponseCode();
+  if (code !== 202 && code !== 200) {
+    throw new Error(
+      `Graph sendMail HTTP ${code}`,
+    );
+  }
+}
+
+/* ================= Shared Helpers ================= */
+
+
+// PanelHealth.gs
+function panel_(ss, code, R, G) {
+  // The control panel must remain usable when operational data needs repair.
+  const dataLabel = code !== "TEST" || (typeof TEST_SPLIT_BUILD !== "undefined" && TEST_SPLIT_BUILD)
+    ? "Customers / Filters" : "Sheet 1";
+  const health = {},
+    issues = [],
+    invalidRows = [];
+  let events = [];
+  try {
+    const { rows } = dataset_(ss, code, invalidRows);
+    for (const r of rows)
+      if (
+        !r.id.startsWith("unassigned-") &&
+        (!Domain.date(r.last) || !Number.isInteger(r.days) || r.days < 1)
+      )
+        issues.push(r.id);
+    health[dataLabel] =
+      rows.length + " records · " + invalidRows.length + " numbering issues";
+  } catch (e) {
+    health[dataLabel] = "Check required sheet and column names";
+  }
+  try {
+    events = events_(ss, code, 5000);
+    health["Audit"] = events.length + " Phase 2 events";
+  } catch (e) {
+    health["Audit"] = "Check _Audit_Log";
+  }
+  if (code === "TEST") health["Email"] = "Disabled in TEST";
+  else
+    for (const k of ["RED", "GREEN", "WEEKLY", "HOLIDAYS"])
+      health[k] =
+        PropertiesService.getScriptProperties().getProperty("HEALTH_" + k) ||
+        "Not checked";
+  const testDelivery = code === "TEST" && typeof TEST_DELIVERY !== "undefined" && TEST_DELIVERY;
+  if (code === "TEST") {
+    const props = PropertiesService.getScriptProperties();
+    if (testDelivery) {
+      health.Email = props.getProperty("TEST_MAIL_LAST") || "Manual only · No delivery recorded";
+      health.Graph = ["MS_TENANT_ID","MS_CLIENT_ID","MS_CLIENT_SECRET","MS_SENDER_EMAIL"]
+        .every(k=>props.getProperty(k)) ? "Configured · Verify acceptance" : "Missing TEST credentials";
+    }
+    const year = day_().slice(0,4);
+    if (testDelivery) {
+      for (const y of [year, String(Number(year)+1)]) {
+        if (Date.now() - Number(props.getProperty("CHECK_SGR_"+y) || 0) < 3600000) continue;
+        try {
+          props.setProperty("CHECK_SGR_"+y, String(Date.now()));
+          syncHolidays_(y);
+        } catch (_) { health["Calendar "+y] = "Unavailable"; }
+      }
+    }
+    let dates = [];
+    try { dates = JSON.parse(props.getProperty("SGR_"+year) || "[]"); } catch (_) {}
+    health.Calendar = Domain.calendar({}, {[year]:dates}).years.length ?
+      "Selangor " + year + " · " + dates.length + " dates" : "No verified holiday cache";
+    health.Mode = R.MODE || "Normal";
+  }
+  return { fields: options_(code, R, G), issues, invalidRows, health, events, testDelivery };
+}
+
+
+// Schedule.gs
+function health_(key, value) {
+  PropertiesService.getScriptProperties().setProperty(
+    "HEALTH_" + key,
+    new Date().toISOString() + " · " + value,
+  );
+}
+function workday_(day, cfg) {
+  if (splitEmails_(cfg.WORK_EXTRA).includes(day)) return true;
+  if (
+    !new Date(day).getUTCDay() ||
+    splitEmails_(cfg.HOLIDAY_EXTRA).includes(day)
+  )
+    return false;
+  return !syncHolidays_(day.slice(0,4)).includes(day);
+}
+function syncHolidays_(year) {
+  const store = PropertiesService.getScriptProperties(), key = "SGR_" + year;
+  let dates = [];
+  try {
+    const cached = JSON.parse(store.getProperty(key) || "[]");
+    if (Domain.calendar({}, {[year]:cached}).years.length) dates = cached;
+  } catch (_) {}
+  if (dates.length && Date.now() - Number(store.getProperty(key + "_AT") || 0) < 86400000)
+    return dates;
+  try {
+    const x = JSON.parse(
+      UrlFetchApp.fetch(
+        "https://malaysia-holiday.dydxsoft.my/api/v1/holidays?year=" +
+          year +
+          "&state=SGR",
+      ).getContentText(),
+    );
+    Domain.check(
+      x.meta.state === "SGR" &&
+        x.data.length >= 10 &&
+        x.data.every((h) => Domain.date(h.date) && h.date.startsWith(year)),
+      "Incomplete calendar",
+    );
+    dates = x.data.map((h) => h.date);
+    store.setProperty(key, JSON.stringify(dates));
+    store.setProperty(key + "_AT", String(Date.now()));
+    health_("HOLIDAYS", "SGR · " + dates.length + " dates");
+  } catch (err) {
+    health_("HOLIDAYS", dates.length ? "Using cache" : "Calendar unavailable");
+    if (!dates.length) throw Error("Check Selangor calendar");
+  }
+  return dates;
+}
+function once_(key, period, send) {
+  const store = PropertiesService.getScriptProperties(),
+    k = "SENT_" + key;
+  if (store.getProperty(k) === period) return;
+  try {
+    send();
+    store.setProperty(k, period);
+  } catch (e) {
+    health_(key, "Check delivery");
+    throw e;
+  }
+}
+function serviceHours_(day, hour) {
+  return new Date(day).getUTCDay() !== 6 || Number(hour) < 12;
+}
+function sendDailyFilterEmails() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const red = getTargetSpreadsheet_("RED"),
+      cfg = readConfigMap_(red),
+      today = day_(),
+      errors = [];
+    if (cfg.MODE === "Maintenance") return;
+    const hour = Number(Utilities.formatDate(new Date(), "Asia/Kuala_Lumpur", "HH"));
+    if (hour !== 7 || !serviceHours_(today, hour) || !workday_(today, cfg)) return;
+    try {
+      checkSecretExpiration_(red, cfg);
+    } catch (e) {
+      errors.push("Credentials");
+    }
+    const test = mark_(cfg.MAIL_TEST);
+    if (!mark_(cfg.DAILY_DISABLED))
+      for (const code of ["RED", "GREEN"]) {
+        try {
+          once_((test ? "TEST_" : "") + code, today, () => {
+            const ss = getTargetSpreadsheet_(code);
+            processSingleSheetReminder_(
+              ss,
+              readConfigMap_(ss),
+              code,
+              test ? cfg.TEST_RECIPIENT : null,
+            );
+          });
+        } catch (e) {
+          errors.push(code);
+        }
+      }
+    const weekday = new Date(today).getUTCDay() || 7;
+    if (mark_(cfg.WEEKLY_ENABLED) && weekday >= Number(cfg.WEEKLY_DAY || 1)) {
+      try {
+        once_(
+          (test ? "TEST_" : "") + "WEEKLY",
+          Domain.add(today, 1 - weekday),
+          () => weekly_(cfg, test ? cfg.TEST_RECIPIENT : null),
+        );
+      } catch (e) {
+        errors.push("Weekly");
+      }
+    }
+    if (errors.length) {
+      const recipients = splitEmails_(cfg.ROLE_IT);
+      if (recipients.length) once_((test ? "TEST_" : "") + "ALERT", today, () =>
+        dispatchEmailWithFallback_(red, recipients, [], "Service check · " + today,
+          "<p>Review service health for " + errors.join(", ") + ".</p>", "ALERT",
+          null, test ? cfg.TEST_RECIPIENT : null));
+      throw Error("Review delivery: " + errors.join(", "));
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+function sendTest_(ss, code, email, kind) {
+  const cfg = readConfigMap_(getTargetSpreadsheet_("RED"));
+  const recipient = cfg.TEST_RECIPIENT || email;
+  if (kind === "weekly") weekly_(cfg, recipient);
+  else processSingleSheetReminder_(ss, readConfigMap_(ss), code, recipient);
+}
+function weekly_(cfg, testTo) {
+  const today = day_(),
+    end = Domain.add(today, -(new Date(today).getUTCDay() || 7)),
+    start = Domain.add(end, -6);
+  const activity = [],
+    open = [];
+  for (const code of ["RED", "GREEN"]) {
+    const ss = getTargetSpreadsheet_(code);
+    activity.push(
+      ...events_(ss, code).filter(
+        (e) => e.time.slice(0, 10) >= start && e.time.slice(0, 10) <= end,
+      ),
+    );
+    const rows = dataset_(ss, code)
+      .rows.filter((r) => r.usage && !r.archived)
+      .map((r) => Domain.view(r, today));
+    open.push([
+      code,
+      rows.filter((r) => r.status === 1).length,
+      rows.filter((r) => r.late > 0).length,
+      rows.filter((r) => r.late > 30).length,
+      rows.filter(
+        (r) => r.notified && r.contact && !(r.snooze > today) && r.contact < Domain.add(today, -7),
+      ).length,
+    ]);
+  }
+  const html = weeklyHtml_(start, end, today, activity, open);
+  dispatchEmailWithFallback_(
+    getTargetSpreadsheet_("RED"),
+    splitEmails_(cfg.WEEKLY_TO || cfg.ROLE_BOSS),
+    [],
+    "Weekly service update · " + end,
+    html,
+    "WEEKLY",
+    null,
+    testTo,
+  );
+}
+function weeklyHtml_(start, end, today, activity, open) {
+  const summary = Domain.summarize(activity);
+  const web = summary.reduce((n,u) => n + u.web, 0);
+  const mail = summary.reduce((n,u) => n + u.email, 0);
+  const sources = ["notify","confirm"].map(type => {
+    const people = Domain.summarize(activity.filter(e => e.type === type));
+    const web = people.reduce((n,u) => n + u.web, 0);
+    const mail = people.reduce((n,u) => n + u.email, 0);
+    const pct = n => web + mail ? Math.round(100*n/(web+mail)) + "%" : "—";
+    return [type === "notify" ? "Notified" : "Confirm Done", web, pct(web), mail, pct(mail)];
+  });
+  const staff = summary.map((u) => [
+    u.actor,
+    u.customers,
+    u.notify,
+    u.confirmed,
+    u.confirm,
+    u.create,
+    u.update,
+    u.archive,
+  ]);
+  function table(headers, rows) {
+    return (
+      '<table cellpadding="8" cellspacing="0" width="100%" style="font:13px Arial;color:#173047;border-collapse:collapse">' +
+      [headers, ...rows]
+        .map(
+          (row, i) =>
+            '<tr style="background:' +
+            (i ? (i % 2 ? "#f3f7f9" : "white") : "#d4ede9") +
+            '">' +
+            row.map((v) => "<td>" + escapeHtml_(String(v)) + "</td>").join("") +
+            "</tr>",
+        )
+        .join("") +
+      "</table>"
+    );
+  }
+  const html =
+    '<div style="font:15px Arial;color:#18304a;max-width:760px;margin:auto"><h2>Weekly service update</h2>' +
+    start +
+    " – " +
+    end +
+    "<h3>Team activity</h3>" +
+    table(
+      [
+        "Team",
+        "Clients notified",
+        "Filters notified",
+        "Clients confirmed",
+        "Filters confirmed",
+        "Added",
+        "Edited",
+        "Archived",
+      ],
+      staff,
+    ) +
+    (staff.length ? "" : "No recorded activity.") +
+    "<p>Notify &amp; Confirm · Dashboard " + web + " · Email " + mail +
+    (web + mail ? " (" + Math.round(100 * mail / (web + mail)) + "% by email)" : "") + "</p>" +
+    "<h3>Work handled</h3>" +
+    table(["Team","Customers","Filters","Saved batches"],summary.map(u=>[u.actor,u.clients,u.filters,u.batches])) +
+    "<h3>Action sources</h3>" +
+    table(["Action","Dashboard","Web share","Email","Mail share"],sources) +
+    "<p>Confirmed means customer agreement. Filter actions include repeat activity. Coverage starts at Phase 2 and excludes manual spreadsheet edits.</p><h3>Open work on " +
+    today +
+    "</h3>" +
+    table(
+      [
+        "Service",
+        "Due soon",
+        "Overdue",
+        "Over 30 days late",
+        "Notified over 7 days ago",
+      ],
+      open,
+    ) +
+    "<p>Categories may overlap. Dates use Malaysia time.</p></div>";
+  return html;
+}
+
+
+// Settings.gs
+function configure_(ss, code, b, email, isolated = null) {
+  const cfg = ss.getSheetByName("IT_Config"),
+    rows = cfg.getDataRange().getValues();
+  const current = options_(
+    code,
+    readConfigMap_(isolated || getTargetSpreadsheet_("RED")),
+    isolated ? {} : readConfigMap_(getTargetSpreadsheet_("GREEN")),
+  );
+  const req = [];
+  for (const k of Object.keys(b.patch)) {
+    const v = text_(b.patch[k]);
+    Domain.check(
+      keys_(code).includes(k) && v.length <= 4000 && current[k] === b.base[k],
+      "Invalid setting or conflict: " + k,
+    );
+    if (k === "AUTOSAVE_SECONDS")
+      Domain.check(
+        /^(?:[1-9]|[1-5][0-9]|60)$/.test(v),
+        "Choose 1 to 60 seconds",
+      );
+    if (k === "PRINT")
+      Domain.check(/^[0123](,[0123])*$/.test(v), "Choose a print status");
+    if (k === "ROLE_IT") Domain.check(inCsv_(email, v), "Keep your IT access");
+    if (/^(SIM_)?ACCESS_/.test(k))
+      Domain.check(["View", "Edit", "None"].includes(v), "Invalid access");
+    if (k === "MODE")
+      Domain.check(
+        ["Normal", "Read Only", "Maintenance"].includes(v),
+        "Invalid mode",
+      );
+    if (/^(SIM_ROLE_|ROLE_|TO_EMAIL|CC_EMAILS|WEEKLY_TO|TEST_RECIPIENT)/.test(k))
+      Domain.check(
+        splitEmails_(v).every((s) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s)),
+        "Invalid email",
+      );
+    if (["WEEKLY_ENABLED","DAILY_DISABLED","MAIL_TEST","ENABLE_MS_GRAPH"].includes(k))
+      Domain.check(["TRUE","FALSE"].includes(v), "Check switch");
+    if (k === "OPTIONS_CYCLES" && v)
+      Domain.check(v.split(",").every(x => /^\d+$/.test(x.trim()) && +x > 0 && +x <= 36500), "Invalid cycle");
+    if (k === "OPTIONS_RED_FILTER" && v) {
+      const seen = new Set();
+      for (const pair of v.split(",")) {
+        const [model, days, extra] = pair.split(":");
+        const name = model.trim().toLowerCase();
+        Domain.check(name && !seen.has(name) && extra === undefined &&
+          Number.isInteger(+days) && +days > 0 && +days <= 36500, "Invalid or duplicate model");
+        seen.add(name);
+      }
+    }
+    if (k === "TO_EMAIL") Domain.check(v, "Set at least one recipient");
+    let row = rows.findIndex((x) => x[0] === k);
+    if (row < 0) {
+      row = rows.length;
+      rows.push([k]);
+      req.push(cell_(cfg.getSheetId(), row + 1, 0, k));
+    }
+    req.push(cell_(cfg.getSheetId(), row + 1, 1, v));
+  }
+  const settings = { ...current, ...b.patch };
+  Domain.validateSettings(settings);
+  if (code === "RED" && mark_(settings.MAIL_TEST))
+    Domain.check(
+      splitEmails_(settings.TEST_RECIPIENT).length === 1 && inCsv_(settings.TEST_RECIPIENT.trim(), settings.ROLE_IT),
+      "Enter one IT test address",
+    );
+  if (req.length) {
+    const audit = ss.getSheetByName("_Audit_Log");
+    req.push({
+      appendCells: {
+        sheetId: audit.getSheetId(),
+        rows: [
+          {
+            values: [
+              Utilities.formatDate(new Date(),"Asia/Kuala_Lumpur","yyyy-MM-dd HH:mm:ss"),
+              email,
+              "IT",
+              "",
+              "",
+              "CONFIG",
+              Object.keys(b.patch).join(", "),
+              JSON.stringify(b.base),
+              JSON.stringify(b.patch), "", "", code === "TEST" ? "Test" : "Dashboard", "", "configure", email, "",
+            ].map((stringValue) => ({ userEnteredValue: { stringValue } })),
+          },
+        ],
+        fields: "userEnteredValue",
+      },
+    });
+    Sheets.Spreadsheets.batchUpdate({ requests: req }, ss.getId());
+  }
+  return { ok: true };
+}
+
+
+// SettingsSchema.gs
+function keys_(code) {
+  if (code === "TEST")
+    return [
+      "PRINT",
+      "AUTOSAVE_SECONDS",
+      "NOTICE",
+      "NOTICE_START",
+      "NOTICE_END",
+      "HIGHLIGHT",
+      "OPTIONS_RED_FILTER",
+      "OPTIONS_CYCLES",
+      "HOLIDAY_EXTRA",
+      "WORK_EXTRA",
+      "MODE",
+      "WEEKLY_DAY", "WEEKLY_ENABLED", "DAILY_DISABLED", "NAME_IT",
+      ...["ADMIN_A","ADMIN_H","ADMIN_L","BOSS"].flatMap(role => [
+        "SIM_NAME_"+role, "SIM_ROLE_"+role,
+        "SIM_ACCESS_"+role+"_RED", "SIM_ACCESS_"+role+"_GREEN",
+      ]),
+    ];
+  const own = [
+    "TO_EMAIL",
+    "CC_EMAILS",
+    "PRINT",
+    "ENABLE_MS_GRAPH",
+    "SHEET_LABEL",
+  ];
+  if (code === "GREEN") return own;
+  return own.concat(
+    [
+      "AUTOSAVE_SECONDS",
+      "MODE",
+      "NOTICE",
+      "NOTICE_START",
+      "NOTICE_END",
+      "HIGHLIGHT",
+      "OPTIONS_CYCLES",
+      "OPTIONS_RED_FILTER",
+      "OPTIONS_GREEN_PLAN",
+      "WEEKLY_TO",
+      "WEEKLY_DAY",
+      "WEEKLY_ENABLED",
+      "HOLIDAY_EXTRA",
+      "WORK_EXTRA",
+      "TEST_RECIPIENT",
+      "MAIL_TEST",
+      "DAILY_DISABLED",
+    ],
+    ...["IT", "ADMIN_A", "ADMIN_H", "ADMIN_L", "BOSS"].map((r) => [
+      "NAME_" + r,
+      "ROLE_" + r,
+      ...(r === "IT" ? [] : ["ACCESS_" + r + "_RED", "ACCESS_" + r + "_GREEN"]),
+    ]),
+  );
+}
+function options_(code, R, G) {
+  const cfg = code !== "GREEN" ? { ...G, ...R } : G,
+    fields = {};
+  for (const key of keys_(code)) {
+    const m = key.replace(/^SIM_/,"").match(/^ACCESS_(.+)_(RED|GREEN)$/);
+    let val = cfg[key];
+    if (!val && m)
+      val = getAllowedSheetsForRole_(m[1], cfg).includes(m[2])
+        ? "Edit"
+        : "None";
+    if (key === "ROLE_ADMIN_L" && !val) val = G.ROLL_ADMIN_L;
+    const defaults = {
+      AUTOSAVE_SECONDS: "10",
+      MODE: "Normal",
+      PRINT: "0,1",
+      ENABLE_MS_GRAPH: "TRUE",
+      WEEKLY_DAY: "1",
+      HIGHLIGHT: "0",
+      WEEKLY_ENABLED: "FALSE",
+      MAIL_TEST: "FALSE",
+      DAILY_DISABLED: "FALSE",
+    };
+    fields[key] =
+      val instanceof Date
+        ? day_(val)
+        : String(val == null || val === "" ? defaults[key] || "" : val);
+  }
+  return fields;
+}
+
+
+// Preflight.gs
+// Run from the RED-bound project editor. Never sends mail or edits business data.
+function verifyRC1() {
+  const red=SpreadsheetApp.getActiveSpreadsheet();
+  Domain.check(red && readConfigMap_(red).SHEET_CODE==="RED","Run from the RED project");
+  const props=PropertiesService.getScriptProperties();
+  const bound=props.getProperty("RC1_RED_ID");
+  Domain.check(!bound || bound===red.getId(),"Unexpected RED binding");
+  Domain.check(typeof Sheets!=="undefined","Enable advanced Google Sheets service");
+  const summary=[];
+  for(const code of ["RED","GREEN"]){
+    const ss=getTargetSpreadsheet_(code), cfg=readConfigMap_(ss);
+    Domain.check(cfg.SHEET_CODE===code,"Check "+code+" binding");
+    const meta=Sheets.Spreadsheets.get(ss.getId(),{fields:"spreadsheetId"});
+    Domain.check(meta.spreadsheetId===ss.getId(),"Sheets read failed");
+    const data=dataset_(ss,code);
+    const old=ss.getSheetByName("Sheet 1").getDataRange().getValues().slice(1).filter(r=>text_(r[1]));
+    const byId=new Map(data.rows.map(r=>[r.id,r]));
+    Domain.check(old.length===byId.size,code+" count changed");
+    const norm=v=>text_(v).toLowerCase();
+    for(const row of old){
+      const r=byId.get(text_(row[0])),k=code==="RED"?9:8;
+      Domain.check(r && norm(row[1])===norm(r.name) && text_(row[2])===r.remark &&
+        text_(row[3])===r.item && asDay_(row[k-4])===r.last && Number(row[k-3])===r.days &&
+        (code==="GREEN" || (mark_(row[4])===r.usage && text_(row[11])===r.approval)) &&
+        mark_(row[k+1])===r.notified && (norm(row[k])==="archived")===r.archived,code+" source changed");
+      byId.delete(r.id);
+    }
+    Domain.check(ss.getSheetByName("_Audit_Log").getRange(1,16).getValue()==="Operation","Audit header");
+    summary.push(code+" "+data.layout.people.size+" customers / "+data.rows.length+" filters");
+  }
+  const timers=ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==="sendDailyFilterEmails");
+  Domain.check(timers.length===1 && timers[0].getEventType()===ScriptApp.EventType.CLOCK,"Check daily trigger");
+  console.log(summary.join(" | ")+" | One daily trigger | No mail sent");
+  Domain.check(!!props.getProperty("BRIDGE_TOKEN"),"Missing BRIDGE_TOKEN");
+  console.log("RC1 preflight OK");
+}
+function bindRC1(){
+  verifyRC1();
+  PropertiesService.getScriptProperties().setProperty("RC1_RED_ID",SpreadsheetApp.getActiveSpreadsheet().getId());
+  console.log("RED binding ready");
+}

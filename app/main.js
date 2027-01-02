@@ -378,7 +378,7 @@ function show() {
   $("service").hidden = $("service").options.length < 2;
   document.body.classList.toggle("testing", test() || service === "TEST");
   showKeys(p.email,!!p.beta);
-  $("user").title = "v2.0.0-beta.23.3";
+  $("user").title = "v2.0.0-rc.1";
   notice();
   redraw("opening");
 }
@@ -425,7 +425,7 @@ async function load(target) {
   $("appToolbar").hidden = !beta || !$("service").options.length;
   $("welcome").hidden = false;
   preparedRows=undefined;
-  if(beta)welcomeScreen();
+  if(!demo)welcomeScreen();
   else $("welcome").innerHTML='<div class="ios-spinner"></div>Syncing…';
   if (test()) {
     $("service").disabled = false;
@@ -479,6 +479,10 @@ async function load(target) {
     loading=false;
   }
   let session = initial ? initial.profile : await request("session", { sheet: target || undefined });
+  if(!beta && !demo && !$("welcome").hidden){
+    const title=$("welcome").querySelector("h2");
+    if(title)title.textContent="Welcome, "+(session.actor||session.email.split("@")[0]);
+  }
   const requested = target;
   if (id !== epoch) return;
   target =
@@ -518,7 +522,11 @@ async function load(target) {
       labelUsers(fields);
     }).catch(()=>{});
     choices.onfocus=choices.onpointerenter=labelRoles;
-  }else $("as").onfocus=$("as").onpointerenter=null;
+  }else {
+    $("as").onfocus=$("as").onpointerenter=null;
+    if(p.admin && p.roleLabels)for(const opt of $("as").options)
+      opt.textContent="View as: "+(p.roleLabels[opt.value]||opt.value);
+  }
   $("appToolbar").hidden = false;
   $("panel").hidden = !p.it || (p.beta && service !== "TEST");
   $("audit").hidden = $("as").hidden = true;
@@ -1068,14 +1076,9 @@ function error(e) {
     $("appToolbar").hidden = false;
     $("panel").hidden = $("add").hidden = $("audit").hidden = $("as").hidden = true;
     syncUI("Sync failed · Retry");
-    if(beta && !params.has("action"))welcomeScreen(e.message||"Unable to load records");
+    if(!demo && !params.has("action"))welcomeScreen(e.message||"Unable to load records");
     else $("welcome").textContent = e.message;
-    if (!beta && !demo && !params.has("action")) {
-      const link = document.createElement("a");
-      link.href = "?demo";
-      link.textContent = "Open sample dashboard (no connection)";
-      $("welcome").append(document.createElement("br"), link);
-    }
+
   }
 }
 window.onunhandledrejection = (e) => error(e.reason);

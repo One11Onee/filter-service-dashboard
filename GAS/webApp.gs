@@ -153,7 +153,8 @@ function getAllowedSheetsForRole_(effectiveRole, config) {
 function getTargetSpreadsheet_(sheetCode) {
   if (!["RED", "GREEN"].includes(sheetCode))
     throw Error("Invalid production service");
-  const primary = SpreadsheetApp.getActiveSpreadsheet();
+  const bound = PropertiesService.getScriptProperties().getProperty("RC1_RED_ID");
+  const primary = bound ? SpreadsheetApp.openById(bound) : SpreadsheetApp.getActiveSpreadsheet();
   if (!primary || readConfigMap_(primary).ENVIRONMENT === "TEST")
     throw Error("Production binding required");
   if (sheetCode === "GREEN") {

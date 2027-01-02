@@ -38,7 +38,7 @@ function colNames_(code) {
   };
 }
 function dataset_(ss, code, issues = null) {
-  const split = code === "TEST" && typeof TEST_SPLIT_BUILD !== "undefined" && TEST_SPLIT_BUILD;
+  const split = ["RED","GREEN"].includes(code) || (code === "TEST" && typeof TEST_SPLIT_BUILD !== "undefined" && TEST_SPLIT_BUILD);
   const layout = split ? splitLayout_(ss) : null;
   const s = layout ? layout.filters : ss.getSheetByName("Sheet 1"),
     [headers, ...raw] = layout ? layout.joined : s.getDataRange().getValues();
@@ -94,7 +94,7 @@ function dataset_(ss, code, issues = null) {
   });
   if (layout) {
     for (const k in cols)
-      cols[k] = layout.headers.indexOf(k === "cid" ? "Customer No." : names[k]);
+      cols[k] = layout.headers.findIndex(h=>text_(h).toLowerCase()===(k==="cid"?"Customer No.":names[k]).toLowerCase());
     return { s, headers: layout.headers, index, cols, rows, raw, layout };
   }
   return { s, headers, index, cols, rows, raw };
@@ -212,7 +212,7 @@ function writeBatch_(ss, code, ops, ctx, batch, checkedSet = null) {
       const next = headers.indexOf("Next Change Date"),
         notify = headers.indexOf("Notification Date");
       Domain.check(next >= 0 && notify >= 0, "Check date columns");
-      const sum = ref(cols.last) + "+" + ref(cols.days);
+      const sum = "INT(" + ref(cols.last) + ")+" + ref(cols.days);
       put(next, "=" + sum + "-MAX(0,WEEKDAY(" + sum + ",2)-5)", true);
       put(notify, "=" + ref(next) + "-14", true);
       put(

@@ -28,7 +28,7 @@ import vm from "node:vm";
 import { execFileSync } from "node:child_process";
 function fixture() {
   const ctx=vm.createContext({});
-  for (const f of ["Domain","webApp","Code","Schedule","Delivery"])
+  for (const f of ["Domain","webApp","Code","Schedule","Delivery","Records","Split"])
     vm.runInContext(readFileSync("GAS/"+f+".gs","utf8"),ctx);
   return ctx;
 }
@@ -44,8 +44,13 @@ test("M5 send an all-clear when only inactive, archived, notified and snoozed ro
   const data=[["Name","Status","Filter ID","Machine Usage","Notification Status","Snooze Until"],
     ["Inactive","Pending Notification",1,false,false,""],["Closed","ARCHIVED",2,true,false,""],
     ["Done","Pending Notification",3,true,true,""],["Later","Pending Notification",4,true,false,"2026-12-29"]];
-  const ss={getSheetByName:()=>({getLastRow:()=>data.length,getLastColumn:()=>6,
-    getRange:(n,c,count)=>({getValues:()=>data.slice(n-1,n-1+count)})})};
+  const ss={getSheetByName:key=>{
+    assert.ok(["Customers","Filters"].includes(key));
+    return {getDataRange:()=>({getValues:()=>key==="Customers"
+      ? [["No.","Name","Remark"],...data.slice(1).map(([name,,id])=>[id,name,""])]
+      : [["Filter ID","Customer No.","Status","Machine Usage","Notification Status","Snooze Until","Next Change Date","Notification Date"],
+        ...data.slice(1).map(([,status,id,...rest])=>[id,id,status,...rest,"",""])]})};
+  }};
   Object.assign(x,{dispatchEmailWithFallback_:(...args)=>sent.push(args),Session:{getScriptTimeZone:()=>"Asia/Kuala_Lumpur"},
     Utilities:{formatDate:()=>"2026-12-28"},asDay_:d=>d,day_:()=>"2026-12-28",readConfigMap_:()=>({}),getTargetSpreadsheet_:()=>ss});
   const run=()=>x.processSingleSheetReminder_(ss,{DASHBOARD_URL:"https://example.invalid",TO_EMAIL:"a@example.invalid"},"RED");

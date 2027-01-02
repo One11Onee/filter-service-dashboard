@@ -104,20 +104,11 @@ function checkSecretExpiration_(ss, config) {
 }
 
 function processSingleSheetReminder_(ss, config, fallbackCode, testTo) {
-  const sheet = ss.getSheetByName("Sheet 1");
-  if (!sheet) throw new Error(`Sheet 1 not found in ${ss.getName()}`);
-
-  const lastRow = sheet.getLastRow();
-  const lastCol = sheet.getLastColumn();
-  Domain.check(lastRow >= 1, "Missing service headers");
-
-  const headers = sheet
-    .getRange(1, 1, 1, lastCol)
-    .getValues()[0]
-    .map((h) => String(h || "").trim());
+  const [head, ...rows] = splitLayout_(ss).joined;
+  const headers = head.map(h => String(h || "").trim());
   const colMap = buildHeaderIndexMap_(headers);
   Domain.check(["Name","Status","Notification Status","Filter ID"].every(k => headers.includes(k)), "Check reminder headers");
-  const rows = lastRow < 2 ? [] : sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+
 
   const tz = "Asia/Kuala_Lumpur";
   const now = new Date();

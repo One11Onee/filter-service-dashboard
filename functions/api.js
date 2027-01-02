@@ -69,6 +69,7 @@ export async function onRequestPost({ request, env }) {
     const raw = await request.text();
     if (raw.length > 150000) return reply({ error: "Reduce batch size" }, 413);
     const body = JSON.parse(raw);
+    if(!body || typeof body!=="object" || Array.isArray(body) || ["email","token"].some(k=>Object.hasOwn(body,k)))return reply({error:"Invalid request"},400);
     if (body.action === "identity") return reply({ email });
     let route;
     try {
@@ -83,12 +84,18 @@ export async function onRequestPost({ request, env }) {
       !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(GAS_URL)
     )
       return reply({ error: "API not configured" }, 503);
-    const result = await fetch(GAS_URL, {
+    const started=Date.now();
+    let result = await fetch(GAS_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...body, email, token: BRIDGE_TOKEN }),
-      redirect: "follow",
+      redirect: "manual",
     });
+    if ([302,303].includes(result.status)){
+      const next=new URL(result.headers.get("Location"));
+      if(next.origin!=="https://script.googleusercontent.com")throw Error();
+      result=await fetch(next.href,{redirect:"manual"});
+    }
     if (!result.ok) throw Error();
     const payload = await result.json();
     if (!payload.error && ["session", "read"].includes(body.action)) {
@@ -107,7 +114,9 @@ export async function onRequestPost({ request, env }) {
       )
         profile.sheets = ["RED", "GREEN", "TEST"];
     }
-    return reply(payload);
+    const response=reply(payload);
+    response.headers.set("Server-Timing","google;dur="+(Date.now()-started));
+    return response;
   } catch {
     return reply({ error: "Service unavailable. Retry shortly." }, 502);
   }

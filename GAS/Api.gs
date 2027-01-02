@@ -8,6 +8,7 @@ function doPost(e) {
     ContentService.createTextOutput(JSON.stringify(x)).setMimeType(
       ContentService.MimeType.JSON,
     );
+  const started=Date.now();
   const lock = LockService.getScriptLock();
   try {
     const b = JSON.parse(e.postData.contents),
@@ -17,13 +18,21 @@ function doPost(e) {
       !secret ||
       secret !== b.token ||
       !["RED", "GREEN"].includes(b.sheet) ||
-      !b.email
+      typeof b.email !== "string" || !b.email.trim()
     )
       return out({ error: "Access denied" });
+    const waiting=Date.now();
     if (!lock.tryLock(12000)) return out({ error: "Busy", retry: true });
-    return out(dispatch_(b));
+    const lockMs=Date.now()-waiting;
+    const result = dispatch_(b);
+    if (result && ["session","read","save"].includes(b.action))
+      result._betaTiming = {gas: Date.now()-started,lock:lockMs};
+    return out(result);
   } catch (err) {
-    return out({ error: String(err.message).slice(0, 180) });
+    const reason=String(err.message);
+    if(/quota|service invoked|internal error|timed out|unavailable/i.test(reason))
+      return out({error:"Temporary service failure",retry:true});
+    return out({error:/^(Access denied|Read only|No access to this service|Maintenance in progress|Approval required|View as is read only)$/.test(reason)?reason:"Request rejected. Sync and check the record."});
   } finally {
     if (lock.hasLock()) lock.releaseLock();
   }
@@ -79,7 +88,7 @@ function dispatch_(b, isolated = null) {
     senior,
     source: isolated ? "Test" : "Dashboard",
   };
-  const canEdit =
+  const canEdit = admin && !it ? false :
     isolated ? splitTest && it && mode === "Normal" :
       (it || (mode === "Normal" && levels(code) === "Edit"));
   Domain.check(it || mode !== "Maintenance", "Maintenance in progress");
@@ -93,6 +102,7 @@ function dispatch_(b, isolated = null) {
   const profile = !needsProfile ? null : {
     calendar: Domain.calendar(config, calendars),
     ...ctx,
+    ...(admin ? {roleLabels:auth.roleLabels} : {}),
     admin,
     it,
     canEdit,
@@ -112,6 +122,7 @@ function dispatch_(b, isolated = null) {
     options: buildDropdownOptions_(config),
   };
   if (b.action === "session") return out(profile);
+  if(admin && !it) Domain.check(["read","history","audit"].includes(b.action),"View as is read only");
   Domain.check(sheets.includes(code), "No access to this service");
   if (b.action === "read") {
     const issues = [];
@@ -121,7 +132,7 @@ function dispatch_(b, isolated = null) {
     if (issues.length) {
       profile.canEdit = false;
       profile.dataWarning =
-        "Read only · Check No. and hidden Filter ID in Sheet 1 at rows " +
+        "Read only · Check No. and hidden Filter ID in Filters at rows " +
         issues.slice(0, 20).join(", ") +
         (issues.length > 20 ? " …" : "") +
         ". Keep each Filter ID unique, then click Sync.";
@@ -151,8 +162,8 @@ function dispatch_(b, isolated = null) {
     const row = dataset_(ss, code).rows.find((r) => r.id === b.id);
     Domain.check(
       canEdit &&
-        row &&
-        !row.archived &&
+        row && row.usage && !row.notified && !(row.snooze > ctx.today) &&
+        Domain.view(row,ctx.today).status < 2 && !row.archived &&
         (row.revision || "initial") === b.rev &&
         ["notify", "confirm"].includes(b.type),
       "Expired link. Open the dashboard.",
@@ -198,7 +209,7 @@ function dispatch_(b, isolated = null) {
     });
   }
   if (b.action === "audit" && senior)
-    return out({ events: events_(ss, code, 300, null, splitTest && it).reverse() });
+    return out({ events: events_(ss, code, 300, null, it).reverse() });
   Domain.check(it, "IT only");
   if (!isolated && b.action === "testMail") {
     sendTest_(ss, code, email, b.kind);

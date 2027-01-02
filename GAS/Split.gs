@@ -120,11 +120,11 @@ function verifySplit_(source, plan) {
   return rows.length;
 }
 
-// Only used in the explicitly enabled TEST build. Preserve physical row numbers
+// Preserve physical row numbers
 // independently of sort order, sparse rows and edits made during an outage.
 function splitLayout_(ss) {
   const customers = ss.getSheetByName("Customers"), filters = ss.getSheetByName("Filters");
-  Domain.check(customers && filters, "Missing TEST split tables");
+  Domain.check(customers && filters, "Missing Customers or Filters");
   const c = customers.getDataRange().getValues(), f = filters.getDataRange().getValues();
   const joined = joinSplit_(c, f), people = new Map(), filterRows = new Map();
   let maxCustomerNo = 0;

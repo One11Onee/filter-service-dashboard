@@ -69,6 +69,7 @@ function sendDailyFilterEmails() {
       cfg = readConfigMap_(red),
       today = day_(),
       errors = [];
+    if (cfg.MODE === "Maintenance") return;
     const hour = Number(Utilities.formatDate(new Date(), "Asia/Kuala_Lumpur", "HH"));
     if (hour !== 7 || !serviceHours_(today, hour) || !workday_(today, cfg)) return;
     try {

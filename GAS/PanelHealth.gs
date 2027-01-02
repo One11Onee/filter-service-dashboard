@@ -1,6 +1,6 @@
 function panel_(ss, code, R, G) {
   // The control panel must remain usable when operational data needs repair.
-  const dataLabel = code === "TEST" && typeof TEST_SPLIT_BUILD !== "undefined" && TEST_SPLIT_BUILD
+  const dataLabel = code !== "TEST" || (typeof TEST_SPLIT_BUILD !== "undefined" && TEST_SPLIT_BUILD)
     ? "Customers / Filters" : "Sheet 1";
   const health = {},
     issues = [],
